@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Claude Live Cam</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="app.css"></head>
+<body data-state="idle">
+<main>
+  <section id="stage-col">
+    <div id="stage">
+      <video id="cam" autoplay playsinline muted></video>
+      <div id="sharing">Sharing your screen</div>
+      <div id="pill" role="status" aria-live="polite"><i class="dot"></i><b id="pillText">Starting…</b><span id="pillSub"></span></div>
+      <div id="blocker" hidden role="alert"><div><strong id="blockerTitle">Camera access is blocked</strong><p id="blockerMsg"></p><button type="button" id="retry" class="btn">Try again</button> <a id="fixCam" class="link" href="x-apple.systempreferences:com.apple.preference.security?Privacy_Camera">Open privacy settings</a></div></div>
+    </div>
+    <div id="bar">
+      <button id="mute" class="btn" title="Mute mic (⌘⇧M)"><span class="ic">🎙</span><span class="lbl" id="muteLbl">Mute</span></button>
+      <button id="stop" class="btn" title="Stop (Esc)"><span class="ic">■</span><span class="lbl">Stop</span></button>
+      <div class="srcseg" id="srcSeg" role="group" aria-label="What Claude looks at"><button data-src="camera" class="sel" title="Use the camera">📷 Camera</button><button data-src="screen" title="Share this computer’s screen">🖥 Screen</button></div>
+      <span class="spacer"></span>
+      <button id="speakBtn" class="chip on" aria-pressed="true" title="Speak replies aloud"><span class="ic">🔊</span><span class="lbl">Speak</span></button>
+      <button id="watchBtn" class="chip" aria-pressed="false" title="Claude comments when something noticeable changes on camera"><span class="ic">👁</span><span class="lbl">Watch</span></button>
+      <button id="gear" class="btn icon" title="Settings (⌘,)" aria-label="Settings">⚙</button>
+    </div>
+  </section>
+  <section id="side">
+    <div id="log" role="log" aria-live="polite">
+      <div id="hint"><p>Say <strong>“Hey Claude”</strong> and ask about what you’re showing.<br>Or hold <strong>Space</strong> to talk.</p><small>Claude sees your camera (or your screen, if you switch to Screen) while this window is open. Pictures are only kept in memory, and in a temp folder while a reply is being made, then deleted.</small></div>
+    </div>
+    <form id="form"><input id="text" autocomplete="off" placeholder="Type instead…" aria-label="Type a message"><button type="submit" id="send" aria-label="Send">↑</button><button type="button" id="ptt" title="Hold to talk (Space)" aria-label="Hold to talk">🎤</button></form>
+  </section>
+</main>
+<div id="scrim" hidden></div>
+<aside id="drawer" hidden aria-label="Settings">
+  <header><h2>Settings</h2><button id="closeDrawer" class="btn icon" aria-label="Close settings">×</button></header>
+  <h3>Voice</h3>
+  <label>Voice <select id="voice"></select></label>
+  <div class="row"><button id="sample" class="link">Play sample</button><button id="refreshVoices" class="link">Refresh voices</button></div>
+  <label>Speaking speed <span id="rateVal">1.0×</span><input type="range" id="rate" min="0.8" max="1.4" step="0.05" value="1"></label>
+  <p class="tip"><b>Want a more natural voice?</b> Open System Settings → Accessibility → Spoken Content → System Voice → Manage Voices, and download one marked <em>Premium</em> or <em>Enhanced</em> (for example Ava, Zoe or Evan). Then press Refresh voices.</p>
+  <h3>Listening</h3>
+  <label class="inline"><input type="checkbox" id="wakeOn" checked> Listen for the wake word</label>
+  <p class="tip">Say “Hey Claude” or just “Claude”, then your question. Hold Space to talk without the wake word.</p>
+  <label class="inline"><input type="checkbox" id="chime"> Play a soft tick when I’m heard</label>
+  <h3>Camera &amp; memory</h3>
+  <div class="seg-l">Look every<div class="seg" data-key="interval" data-val="2"><button data-v="1">1s</button><button data-v="2">2s</button><button data-v="5">5s</button><button data-v="10">10s</button></div></div>
+  <div class="seg-l">Remember the last<div class="seg" data-key="memory" data-val="60"><button data-v="30">30s</button><button data-v="60">1 min</button><button data-v="120">2 min</button></div></div>
+  <label>Pictures sent per question <input type="number" id="send" min="1" max="8" value="3"></label>
+  <p class="tip">More pictures give Claude more context, but replies take longer.</p>
+  <div class="seg-l">Picture detail<div class="seg" data-key="width" data-val="640"><button data-v="480">Low</button><button data-v="640">Medium</button><button data-v="960">High</button></div></div>
+  <h3>Conversation</h3>
+  <button id="clear" class="btn">Clear conversation</button>
+</aside>
+<script src="wake.js"></script><script src="localsr.js"></script><script src="app.js"></script></body></html>

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claude-live-cam"
+version = "1.0.0"
+description = "MCP server giving Claude, Gemini, Codex and other MCP clients eyes (camera, screen), ears (mic) and a voice (speaker)."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []   # stdlib only
+
+[project.urls]
+Homepage = "https://github.com/kyle23801-max/AI-video-addon"
+Issues = "https://github.com/kyle23801-max/AI-video-addon/issues"
+
+[project.optional-dependencies]
+stt = ["faster-whisper"]   # offline speech-to-text for the `listen` tool
+
+[project.scripts]
+claude-live-cam-mcp = "claude_live_cam.server:main"
+claude-live-cam = "claude_live_cam.server:main"
+
+[tool.setuptools]
+packages = ["claude_live_cam"]

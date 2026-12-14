@@ -1,0 +1,84 @@
+{
+  "manifest_version": "0.3",
+  "name": "claude-live-cam",
+  "display_name": "Claude Live Cam",
+  "version": "1.0.0",
+  "description": "Eyes, ears and a voice for Claude: look through your camera or screen, listen through the mic, speak through the speakers.",
+  "long_description": "Gives Claude tools to capture camera frames and screenshots, transcribe microphone audio with optional offline Whisper, and speak text aloud. The rolling buffer is kept in memory. Background capture continues after watch_start until watch_stop or until the server exits. Requires Python 3.9+ and FFmpeg on PATH for camera and microphone capture.",
+  "author": {
+    "name": "Kyle"
+  },
+  "server": {
+    "type": "python",
+    "entry_point": "server/main.py",
+    "mcp_config": {
+      "command": "python3",
+      "args": [
+        "${__dirname}/server/main.py"
+      ],
+      "env": {},
+      "platform_overrides": {
+        "win32": {
+          "command": "python"
+        }
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "look_camera",
+      "description": "Capture one or more live frames from the camera."
+    },
+    {
+      "name": "look_screen",
+      "description": "Take a screenshot. The captured display area depends on the OS."
+    },
+    {
+      "name": "watch_start",
+      "description": "Start a rolling in-memory buffer of camera or screen frames."
+    },
+    {
+      "name": "watch_stop",
+      "description": "Stop the buffer and discard its frames."
+    },
+    {
+      "name": "recent_frames",
+      "description": "Return evenly spaced frames from the buffer."
+    },
+    {
+      "name": "listen",
+      "description": "Record from the microphone and return a transcript."
+    },
+    {
+      "name": "speak",
+      "description": "Say text aloud through the speakers."
+    },
+    {
+      "name": "list_devices",
+      "description": "List camera and microphone devices."
+    }
+  ],
+  "keywords": [
+    "camera",
+    "screen",
+    "vision",
+    "voice",
+    "webcam"
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "python": ">=3.9"
+    }
+  },
+  "homepage": "https://github.com/kyle23801-max/AI-video-addon",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kyle23801-max/AI-video-addon.git"
+  },
+  "support": "https://github.com/kyle23801-max/AI-video-addon/issues"
+}

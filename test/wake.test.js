@@ -1,0 +1,13 @@
+const {parseWake:p}=require('../static/wake.js');const assert=require('assert');
+const eq=(t,r)=>assert.deepStrictEqual(p(t),r,t);
+eq('Hey Claude what do you see',{command:'what do you see'});
+eq('hey claude',{command:''});
+eq('Claude, is the door open?',{command:'is the door open?'});
+eq('okay cloud what am I holding',{command:'what am I holding'});
+eq('what is that, Claude',{command:'what is that,'.replace(/,$/,'')});
+eq('the cloud is pretty today',null);
+eq('i was talking to my friend about the weather and then claude said hi to me',null);
+eq('hello there',null);eq('',null);
+eq('Claude',{command:''});
+eq('hey claud look at this',{command:'look at this'});
+console.log('wake tests ok');
