@@ -101,11 +101,11 @@ For the Desktop extension, install `faster-whisper` into the Python interpreter 
 
 ## Connect an MCP client
 
-[Claude Desktop](#claude-desktop) · [Claude Code](#claude-code) · [Gemini CLI](#gemini-cli) · [Codex CLI](#codex-cli) · [ChatGPT](#chatgpt) · [Cursor](#cursor) · [VS Code](#vs-code)
+[Claude Desktop](#claude-desktop) · [Claude Code](#claude-code) · [Antigravity](#google-antigravity) · [Gemini CLI](#gemini-cli) · [Codex CLI](#codex-cli) · [ChatGPT](#chatgpt) · [Cursor](#cursor) · [VS Code](#vs-code)
 
 The examples use `uvx` and the GitHub source URL. The GitHub commands require published source and access to the repository. With an existing local checkout, replace the Git URL after `--from` with its **absolute path**, such as `/home/alex/AI-video-addon` or `C:/Users/Alex/AI-video-addon`. For a [pip install](#pip), replace `command` with the absolute path to the virtual environment's Python executable and set `args` to `["-m", "claude_live_cam"]`. To run the checkout without installing a package, use your Python executable as `command` and the absolute path to `mcp_server.py` as the only argument. Use an absolute path to `uvx` if a desktop client cannot find it. On Windows, use forward slashes in JSON or escape each backslash as `\\`.
 
-Merge the new server entry into an existing settings file so other servers and settings are preserved. Run the client locally on the computer with the camera. The configurations link to the relevant client documentation. Live tool calls in these named clients remain unverified. Once connected, ask it to call `list_devices`, then ask it to call `look_camera` once on a scene you're comfortable sharing.
+Merge the new server entry into an existing settings file so other servers and settings are preserved. Run the client locally on the computer with the camera. Cursor and VS Code are code editors (IDEs) with built-in AI chat that can load MCP servers; you do not need to write code to use them with Claude Live Cam. The configurations link to the relevant client documentation. Live tool calls in these named clients remain unverified. Once connected, ask it to call `list_devices`, then ask it to call `look_camera` once on a scene you're comfortable sharing.
 
 ### Claude Desktop
 
@@ -149,7 +149,29 @@ claude mcp list
 
 In a Claude Code session, run `/mcp` to check status. For a source checkout, put your Python executable and absolute script path after the `--` separator. [Claude Code MCP docs](https://code.claude.com/docs/en/mcp#option-3-add-a-local-stdio-server)
 
+### Google Antigravity
+
+Antigravity is Google's agent-first IDE (a code editor with built-in AI). Its MCP config is separate from Gemini CLI's `settings.json`. In the IDE, click **...** at the top of the agent side panel, choose **MCP Servers → Manage MCP Servers → View raw config**, and add this entry. The file is `~/.gemini/config/mcp_config.json` globally, or `<workspace>/.agents/mcp_config.json` for one workspace.
+
+```json
+{
+  "mcpServers": {
+    "claude-live-cam": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/kyle23801-max/AI-video-addon.git", "claude-live-cam-mcp"],
+      "timeoutSeconds": 120
+    }
+  }
+}
+```
+
+The first launch downloads the package, so a long first start is normal. The CLI form is `agy mcp add claude-live-cam -- uvx --from git+https://github.com/kyle23801-max/AI-video-addon.git claude-live-cam-mcp`. Merge the entry into the existing file instead of replacing it. A live Antigravity session with this project is unverified. [Antigravity MCP docs](https://antigravity.google/docs/mcp)
+
+The consumer Gemini app (web or phone) cannot start a local program on your computer, and no local MCP setup for it was found in Google's docs. Use Antigravity or Gemini CLI for Gemini.
+
 ### Gemini CLI
+
+Gemini CLI is a separate Google command-line tool, not Antigravity.
 
 Add this to `~/.gemini/settings.json` for your user or `.gemini/settings.json` for one workspace.
 
@@ -305,4 +327,4 @@ See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for per-OS capture permissions, FFm
 
 ## Verification status
 
-Client syntax was checked against the linked upstream documentation. On macOS, the local checkout ran with uvx and pipx. The wheel installed with pip on Python 3.9 and 3.12 and passed the stdio handshake. The unpacked bundle also initialized and listed all eight tools. The MCPB manifest passed schema validation. A macOS webcam capture and an MCP screenshot also succeeded. The GitHub-based installation and GitHub Actions matrix still need a run once the source is available. Full in-client sessions, custom extension import, the ChatGPT desktop setup, and real Windows/Linux hardware are unverified. The standalone browser UI was tested headlessly with simulated media. Live browser speech recognition and a complete voice conversation through the model backend are unverified.
+Client syntax was checked against the linked upstream documentation. On macOS, the local checkout ran with uvx and pipx. The wheel installed with pip on Python 3.9 and 3.12 and passed the stdio handshake. The unpacked bundle also initialized and listed all eight tools. The MCPB manifest passed schema validation. A macOS webcam capture and an MCP screenshot also succeeded. The GitHub-based installation and GitHub Actions matrix still need a run once the source is available. Full in-client sessions (including Antigravity), custom extension import, the ChatGPT desktop setup, and real Windows/Linux hardware are unverified. The standalone browser UI was tested headlessly with simulated media. Live browser speech recognition and a complete voice conversation through the model backend are unverified.

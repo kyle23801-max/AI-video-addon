@@ -14,7 +14,7 @@ The standalone app uses a signed-in Claude Code CLI by default and can use the A
 
 The MCP server runs on the computer with the camera. Your client launches it over standard input/output (stdio) and calls its tools when asked. MCP voice input records on demand. Use `watch_start` to start background frame capture. The server needs Python 3.9+ and FFmpeg for camera, screen, and microphone capture. Install the optional faster-whisper package for microphone transcription. The MCP server itself needs no Anthropic API key.
 
-See [ChatGPT setup](INSTALL.md#chatgpt) for local desktop configuration and hosted web requirements. See [release builds](INSTALL.md#build-release-artifacts) for the wheel and Claude Desktop bundle.
+See [Antigravity setup](INSTALL.md#google-antigravity), [ChatGPT setup](INSTALL.md#chatgpt) for local desktop configuration and hosted web requirements. See [release builds](INSTALL.md#build-release-artifacts) for the wheel and Claude Desktop bundle.
 
 ## MCP tool reference
 
