@@ -31,13 +31,23 @@ Talk to it with **your client's own voice or dictation** (see below). The server
 
 | Tool | What it does |
 | --- | --- |
-| `start_live` | Turns on live mode (`source` optional: `camera` or `screen`, otherwise remembered, otherwise Claude asks you). Starts an in-memory frame buffer and returns the first frame plus the rules. |
-| `look` | Newest frame now (`count` 1-6 for a few fresh frames about 1s apart). Works without live mode too (`source` optional). |
-| `history` | `count` (1-8) evenly spaced frames from the buffer, oldest to newest, with ages. |
+| `start_live` | Turns on live mode (`source` optional: `camera` or `screen`, otherwise remembered, otherwise Claude asks you). Starts a background capture thread (one frame every 3 s by default, up to 100 frames, about 5 minutes) and returns the first frame plus the rules. |
+| `look` | Newest frame now, plus (in live mode) up to `context` (0-4, default 2) earlier frames from the buffer, roughly 10 s, 30 s, 90 s and 3 min old, labelled with their age. `count` 1-6 instead takes a few fresh frames about 1s apart. Works without live mode too (`source` optional). |
+| `history` | Frames from the buffer, oldest to newest, with ages. `count` (1-8) evenly spaced; `from_seconds_ago` / `to_seconds_ago` pick a time window (e.g. 120 to 60 = the minute before last). |
 | `stop_live` | Ends live mode, stops capture, discards frames. |
 | `list_devices` | Lists cameras and mics. Set `CLC_CAMERA` / `CLC_MIC` to pick one. |
 
 The older tools (`look_camera`, `look_screen`, `watch_start`, `watch_stop`, `recent_frames`, `live_start`, `live_stop`) still work if a client calls them, but are no longer listed. Set `CLC_ADVANCED=1` to list them again.
+
+### Frame memory: what it does and doesn't do
+
+While live mode is on, the server captures a frame every few seconds into an in-memory rolling buffer (`interval_seconds`, default 3; `keep_frames`, default 100, max 300). Each `look` returns the newest frame plus a couple of older ones, and `history` can pull frames from a time window.
+
+- It only saves while the MCP server is running with live mode on. Nothing exists from before `start_live`, and `stop_live` or closing the client discards everything. Frames are not written to disk.
+- Claude does not pick frames on its own. It sees the ones `look` attaches (fixed ages) and whatever it asks `history` for; it will not notice something happened 4 minutes ago unless it asks or it falls in one of those samples.
+- It is still turn-based: nothing is analysed between your messages, and the camera is in use the whole time live mode is on.
+- Each extra frame costs tokens in your client. Use `context: 0` or a longer interval if that matters.
+- Tested with mocked capture and a fake clock (21 unit tests); not yet run against a real camera or in a real client for this feature.
 
 ### Voice
 

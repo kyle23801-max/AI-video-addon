@@ -2,7 +2,7 @@
 Default tools (sight only): start_live, look, history, stop_live, list_devices, plus a `live` prompt (/live).
 Optional voice tools (listen, speak, live_turn) are listed only when CLC_VOICE=1; use the client's own voice/dictation instead.
 Set CLC_ADVANCED=1 to also list the older individual tools (look_camera, look_screen, watch_*, recent_frames, live_start...).
-Frames are held in memory only (rolling window) and never written to disk after use.
+Live mode runs a background capture thread (one frame every few seconds, ~5 minutes kept) into an in-memory rolling buffer; `look` returns the newest frame plus a couple of earlier ones, and `history` fetches frames by time window. Nothing is written to disk.
 """
 import sys, os, json, subprocess, tempfile, base64, threading, time, shutil, collections
 from . import platform_io as pio
@@ -16,7 +16,7 @@ CAM = os.environ.get("CLC_CAMERA", "0")        # avfoundation video device index
 CAM_TIMEOUT = float(os.environ.get("CLC_CAMERA_TIMEOUT", "40"))   # first open can be slow (permission prompt, USB wake-up)
 MIC = os.environ.get("CLC_MIC", "")            # audio device index; empty = pick built-in
 LOCK = threading.Lock()
-BUF = collections.deque(maxlen=60)             # (ts, source, jpeg bytes)
+BUF = collections.deque(maxlen=100)            # (ts, source, jpeg bytes)
 WATCH = {"thread": None, "stop": None, "source": None, "interval": None}
 WHISPER = {"model": None}
 LIVE = {"on": False, "source": "camera"}
@@ -119,8 +119,8 @@ def _watch_loop(source, interval, stop):
         stop.wait(interval)
 
 def t_watch_start(a):
-    source = a.get("source", "camera"); interval = max(1.0, float(a.get("interval_seconds", 2)))
-    keep = max(1, min(int(a.get("keep_frames", 30)), 120))
+    source = a.get("source", "camera"); interval = max(1.0, float(a.get("interval_seconds", 3)))
+    keep = max(1, min(int(a.get("keep_frames", 100)), 300))
     t_watch_stop({})
     global BUF
     with LOCK: BUF = collections.deque(maxlen=keep)
@@ -211,7 +211,8 @@ def t_list_devices(a):
 def _rules(source):
     base = (f"Live mode is ON ({source}). On EVERY user message from now on, call `look` first, before you answer, "
             "without being asked and without announcing it, then answer using what the newest frame shows. "
-            "Use `history` when the question is about what changed or happened a moment ago. ")
+            "`look` also attaches a couple of earlier frames from the background buffer (saved every few seconds while live mode is on, about 5 minutes). "
+            "Use `history` with from_seconds_ago/to_seconds_ago when the user refers to something earlier or asks what changed. ")
     if VOICE:
         return base + ("Voice tools are enabled: you may also loop live_turn (listen + frames) -> reply -> speak -> live_turn. ")
     return base + ("The user talks to you with their client's own voice or dictation; this server only supplies sight. "
@@ -226,12 +227,22 @@ def t_start_live(a):
                         "Then call start_live again with source set to their answer. It is remembered for next time.")]
         src = saved
     save_source(src); LIVE["source"] = src
-    r = t_watch_start({"source": src, "interval_seconds": a.get("interval_seconds", 2), "keep_frames": a.get("keep_frames", 30)})
+    r = t_watch_start({"source": src, "interval_seconds": a.get("interval_seconds", 3), "keep_frames": a.get("keep_frames", 100)})
     LIVE["on"] = True
     first = []
     try: first = [txt(f"First {src} frame, just captured:"), img(grab(src))]
     except Exception as e: first = [txt(f"Live mode is on but the first capture failed: {e}")]
     return [txt(f"Live mode ON using the {src}. Say 'switch to screen' (or camera) to change it.")] + first + [txt(_rules(src))]
+
+CONTEXT_AGES = (10, 30, 90, 180)   # seconds ago: the earlier frames `look` attaches (nearest buffered frame to each)
+def pick_context(items, now, n):
+    """Up to n earlier frames from the buffer, near CONTEXT_AGES old, skipping the newest frame and duplicates. Oldest first."""
+    if n <= 0 or len(items) < 2: return []
+    pool, chosen = items[:-1], []
+    for age in CONTEXT_AGES[:n]:
+        best = min(pool, key=lambda it: abs((now - it[0]) - age))
+        if abs((now - best[0]) - age) <= max(age * 0.6, 6) and best not in chosen: chosen.append(best)
+    return sorted(chosen, key=lambda it: it[0])
 
 def t_look(a):
     n = max(1, min(int(a.get("count", 1)), 6)); src = LIVE["source"] if LIVE["on"] else (a.get("source") or load_source() or "camera")
@@ -245,15 +256,39 @@ def t_look(a):
         for i in range(n):
             if i: time.sleep(1)
             out += [txt(f"{src} frame {i+1}/{n}"), img(grab(src))]
-    if LIVE["on"]: out.append(txt("Live mode is on: call `look` again at the start of the next user turn."))
+    if n == 1 and LIVE["on"]:
+        ctx = max(0, min(int(a.get("context", 2)), 4))
+        older = pick_context(items, now, ctx)
+        if older:
+            out.append(txt(f"Earlier context from the background buffer ({len(older)} frame(s), oldest first; the buffer holds {len(items)} frames over {now - items[0][0]:.0f}s):"))
+            for ts, _, b in older: out += [txt(f"{now - ts:.0f}s ago"), img(b)]
+    if LIVE["on"]: out.append(txt("Live mode is on: call `look` again at the start of the next user turn. Use `history` to pull frames from a specific time window."))
     return out
 
+def select_window(items, now, n, from_ago=None, to_ago=0.0):
+    """Frames whose age is between to_ago and from_ago seconds (from_ago None = as far back as the buffer goes), n evenly spaced, oldest first."""
+    win = [it for it in items if now - it[0] >= to_ago and (from_ago is None or now - it[0] <= from_ago)]
+    if len(win) <= n: return win
+    if n == 1: return [win[-1]]
+    return [win[round(i * (len(win) - 1) / (n - 1))] for i in range(n)]
+
 def t_history(a):
-    return t_recent_frames(a)
+    n = max(1, min(int(a.get("count", 3)), 8))
+    f = a.get("from_seconds_ago"); f = None if f is None else max(0.0, float(f)); to = max(0.0, float(a.get("to_seconds_ago", 0) or 0))
+    with LOCK: items = list(BUF)
+    if not items:
+        return [txt("No frames buffered. Live mode must be on (start_live): frames are only saved while this server is running with live mode on, and are lost when it stops.")]
+    now = time.time(); pick = select_window(items, now, n, f, to)
+    span = f"{now - items[0][0]:.0f}s"
+    if not pick:
+        return [txt(f"No buffered frames between {to:g}s and {f:g}s ago. The buffer holds {len(items)} frames covering the last {span} (oldest is {span} old).")]
+    out = [txt(f"{len(pick)} frame(s) from the buffer ({len(items)} stored, covering the last {span}), oldest first:")]
+    for ts, src, b in pick: out += [txt(f"{src} frame from {now - ts:.0f}s ago"), img(b)]
+    return out
 
 def t_live_start(a):
     source = a.get("source", "camera")
-    r = t_watch_start({"source": source, "interval_seconds": a.get("interval_seconds", 2), "keep_frames": a.get("keep_frames", 30)})
+    r = t_watch_start({"source": source, "interval_seconds": a.get("interval_seconds", 3), "keep_frames": a.get("keep_frames", 100)})
     LIVE["on"] = True; LIVE["source"] = source
     return r[:1] + [txt(_rules(source) + (" Loop: live_turn -> answer -> speak -> live_turn. Stop when the user says stop." if VOICE else ""))]
 
@@ -315,9 +350,9 @@ CORE = {
     "start_live": (t_start_live, "Turn on live mode (call when the user says 'start live mode' or uses /live). If the user has not said camera or screen and none is remembered, it tells you to ask. After this, call `look` at the start of every user turn.",
         S({"source": {"type": "string", "enum": ["camera", "screen"], "description": "omit to use the remembered choice"}, "interval_seconds": {"type": "number", "description": "background capture gap, default 2"}, "keep_frames": {"type": "integer", "description": "default 30, max 120"}})),
     "look": (t_look, "Look at the user's camera or screen right now (whichever live mode uses). Call it proactively at the start of every user turn while live mode is on; never wait to be asked.",
-        S({"count": {"type": "integer", "description": "1-6 fresh frames about 1s apart; default 1"}, "source": {"type": "string", "enum": ["camera", "screen"], "description": "only when live mode is off"}})),
-    "history": (t_history, "Evenly spaced frames from the last minute or so of live mode (oldest to newest), to see what changed.",
-        S({"count": {"type": "integer", "description": "1-8, default 3"}})),
+        S({"count": {"type": "integer", "description": "1-6 fresh frames about 1s apart; default 1"}, "context": {"type": "integer", "description": "0-4 earlier buffered frames to attach in live mode (about 10s, 30s, 90s, 3min ago); default 2"}, "source": {"type": "string", "enum": ["camera", "screen"], "description": "only when live mode is off"}})),
+    "history": (t_history, "Earlier frames saved by the background capture while live mode was on (about the last 5 minutes), oldest to newest. Use it when the user refers to something from a moment ago, or to see what changed. Pick a time window with from_seconds_ago / to_seconds_ago (e.g. 120 to 60 = the minute before last). Only frames from this live session exist.",
+        S({"count": {"type": "integer", "description": "1-8, default 3, evenly spaced in the window"}, "from_seconds_ago": {"type": "number", "description": "window start, how far back (default: as far back as stored)"}, "to_seconds_ago": {"type": "number", "description": "window end, how recent (default 0 = now)"}})),
     "stop_live": (t_live_stop, "End live mode: stop capturing and discard all frames. Call when the user says stop.", S()),
     "list_devices": LEGACY["list_devices"],
 }
@@ -332,7 +367,7 @@ TOOLS = {**LEGACY, **CORE}   # everything stays callable; only listed() is adver
 
 INSTRUCTIONS = ("Sight for the user's computer: camera and screen. LIVE MODE: when the user says 'start live mode' or uses /live, call start_live "
     "(it asks camera vs screen if unknown). While live mode is on, call `look` first on EVERY user message, without being asked or announcing it, "
-    "and answer from the newest frame; use `history` for what changed. Stop on 'stop' with stop_live. "
+    "and answer from the newest frame; `look` also attaches a few earlier buffered frames, and `history` fetches frames from a time window. Stop on 'stop' with stop_live. "
     "The user talks via their client's own voice or dictation. Turn-based: the server cannot push video, you only see what `look` returns. No wake word.")
 
 # ---- JSON-RPC over stdio ----------------------------------------------------

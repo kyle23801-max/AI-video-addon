@@ -65,5 +65,65 @@ class OneStep(unittest.TestCase):
     def test_bad_saved_choice_ignored(self):
         open(self.cfg, "w").write('{"source":"toaster"}'); self.assertIsNone(server.load_source())
 
+class Recall(unittest.TestCase):
+    """Background buffer, auto-attached context frames, history by time window (no hardware; fake clock and frames)."""
+    def setUp(self):
+        self.p = [mock.patch.object(server, "CONFIG", os.path.join(tempfile.mkdtemp(), "c.json")),
+                  mock.patch.object(server, "jpeg_from_camera", lambda: JPEG), mock.patch.object(server, "jpeg_from_screen", lambda: JPEG)]
+        for p in self.p: p.start()
+        server.LIVE.update(on=False, source="camera"); server.t_watch_stop({})
+        self.now = 10000.0
+    def tearDown(self):
+        server.t_watch_stop({}); server.LIVE.update(on=False)
+        for p in self.p: p.stop()
+    def fill(self, ages):
+        with server.LOCK: server.BUF.clear(); [server.BUF.append((self.now - a, "camera", JPEG + bytes([i]))) for i, a in enumerate(sorted(ages, reverse=True))]
+    def texts(self, c): return [x["text"] for x in c if x["type"] == "text"]
+    def images(self, c): return [x for x in c if x["type"] == "image"]
+
+    def test_background_thread_fills_buffer(self):
+        import time as _t
+        with mock.patch.object(server, "grab", lambda s: JPEG):
+            server.t_watch_start({"source": "camera", "interval_seconds": 1})
+            with mock.patch.object(server.time, "time", _t.time):
+                _t.sleep(2.6)
+            self.assertGreaterEqual(len(server.BUF), 2)
+    def test_defaults_keep_about_five_minutes(self):
+        with mock.patch.object(server, "grab", lambda s: JPEG):
+            server.t_watch_start({"source": "camera"}); self.assertEqual(server.BUF.maxlen, 100)
+            self.assertEqual(server.WATCH["interval"], 3.0)
+            server.t_watch_start({"source": "camera", "keep_frames": 9999}); self.assertEqual(server.BUF.maxlen, 300)
+    def test_look_attaches_newest_plus_earlier_frames(self):
+        server.LIVE.update(on=True, source="camera"); self.fill([1, 9, 31, 100, 200])
+        with mock.patch.object(server.time, "time", lambda: self.now):
+            c = call("look")["content"]
+        self.assertEqual(len(self.images(c)), 3)   # newest + ~10s + ~30s
+        t = " ".join(self.texts(c)); self.assertIn("Earlier context", t); self.assertIn("31s ago", t); self.assertIn("9s ago", t)
+        self.assertIn("1s old", t)
+    def test_look_context_zero_and_non_live(self):
+        server.LIVE.update(on=True, source="camera"); self.fill([1, 9, 31])
+        with mock.patch.object(server.time, "time", lambda: self.now):
+            self.assertEqual(len(self.images(call("look", {"context": 0})["content"])), 1)
+        server.LIVE.update(on=False)
+        with mock.patch.object(server.time, "time", lambda: self.now):
+            self.assertEqual(len(self.images(call("look")["content"])), 1)
+    def test_look_with_short_buffer_has_no_context(self):
+        server.LIVE.update(on=True, source="camera"); self.fill([1])
+        with mock.patch.object(server.time, "time", lambda: self.now):
+            self.assertEqual(len(self.images(call("look")["content"])), 1)
+    def test_history_window(self):
+        self.fill([5, 20, 40, 60, 80, 100, 120])
+        with mock.patch.object(server.time, "time", lambda: self.now):
+            c = call("history", {"from_seconds_ago": 90, "to_seconds_ago": 30, "count": 8})["content"]
+            ages = [int(t.split("s ago")[0].split()[-1]) for t in self.texts(c) if "frame from" in t]
+            self.assertEqual(ages, [80, 60, 40])
+            c = call("history", {"count": 3})["content"]; self.assertEqual(len(self.images(c)), 3)
+            c = call("history", {"from_seconds_ago": 500, "to_seconds_ago": 300})["content"]
+            self.assertFalse(self.images(c)); self.assertIn("No buffered frames", c[0]["text"])
+    def test_history_empty_is_honest(self):
+        t = call("history")["content"][0]["text"]; self.assertIn("only saved while", t)
+    def test_stop_discards_buffer(self):
+        self.fill([1, 5]); call("stop_live"); self.assertEqual(len(server.BUF), 0)
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

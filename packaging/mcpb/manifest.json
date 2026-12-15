@@ -31,11 +31,11 @@
     },
     {
       "name": "look",
-      "description": "Look at the camera or screen now."
+      "description": "Look at the camera or screen now, plus a couple of earlier buffered frames."
     },
     {
       "name": "history",
-      "description": "Evenly spaced recent frames from live mode."
+      "description": "Earlier frames saved in the background during live mode, by time window."
     },
     {
       "name": "stop_live",
