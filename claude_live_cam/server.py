@@ -1,12 +1,13 @@
 """Claude Live Cam as an MCP server (stdio). Stdlib only; macOS, Windows and Linux (see platform_io.py). Needs ffmpeg on PATH.
 Gives an MCP client eyes, ears and a voice:
-  look_camera, look_screen, watch_start / watch_stop / recent_frames, listen, speak, list_devices.
+  look_camera, look_screen, watch_start / watch_stop / recent_frames, listen, speak, list_devices,
+and hands-free live mode: live_start / live_turn / live_stop plus a live_mode prompt.
 Frames are held in memory only (rolling window) and never written to disk after use.
 """
 import sys, os, json, subprocess, tempfile, base64, threading, time, shutil, collections
 from . import platform_io as pio
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 FFMPEG = shutil.which("ffmpeg") or "/usr/local/bin/ffmpeg"
 MAXW = int(os.environ.get("CLC_MAX_WIDTH", "1280"))
@@ -18,6 +19,7 @@ LOCK = threading.Lock()
 BUF = collections.deque(maxlen=60)             # (ts, source, jpeg bytes)
 WATCH = {"thread": None, "stop": None, "source": None, "interval": None}
 WHISPER = {"model": None}
+LIVE = {"on": False}
 
 def log(*a): print(*a, file=sys.stderr, flush=True)
 
@@ -187,33 +189,94 @@ def t_list_devices(a):
     lines = [l.split("] ", 1)[-1] if "AVFoundation indev" in l else l for l in r.splitlines() if "AVFoundation" in l and "WARNING" not in l]
     return [txt(note + "\n".join(lines))]
 
+
+LIVE_RULES = ("Live mode is ON. Loop: call live_turn (it listens, then returns what the user said plus the latest camera frames), "
+              "answer from what you saw and heard, call speak with a short spoken reply, then call live_turn again. "
+              "Do this automatically; never wait for the user to say 'capture a frame'. Stop looping when the user says stop, "
+              "then call live_stop. If live_turn heard nothing, call it again quietly without speaking.")
+
+def t_live_start(a):
+    source = a.get("source", "camera")
+    r = t_watch_start({"source": source, "interval_seconds": a.get("interval_seconds", 2), "keep_frames": a.get("keep_frames", 30)})
+    LIVE["on"] = True
+    return r[:1] + [txt(LIVE_RULES)]
+
+def t_live_stop(a):
+    LIVE["on"] = False
+    return [txt("Live mode OFF. " + t_watch_stop({})[0]["text"] + " Camera and mic are no longer being used.")]
+
+def t_live_turn(a):
+    """One turn: listen (mic + Whisper), then return the transcript with the freshest buffered frames (live capture if none)."""
+    secs = max(1, min(float(a.get("seconds", 8)), 30)); n = max(1, min(int(a.get("frames", 2)), 4))
+    heard, stt_err = "", None
+    try: heard = t_listen({"seconds": secs})[0]["text"]
+    except Exception as e: stt_err = str(e)
+    with LOCK: items = list(BUF)
+    out = []
+    if stt_err: out.append(txt(f"Could not listen: {stt_err}"))
+    else: out.append(txt(heard))
+    if items:
+        pick = items[-n:]; now = time.time()
+        for ts, src, b in pick: out += [txt(f"{src} frame from {now - ts:.0f}s ago"), img(b)]
+    else:
+        try: out += [txt("Camera frame (live mode buffer was empty, captured directly)"), img(jpeg_from_camera())]
+        except Exception as e: out.append(txt(f"Could not see: {e}"))
+    out.append(txt(("" if LIVE["on"] else "(Live mode was not started; call live_start first for a continuous buffer.) ") +
+                   "Now reply to what was said, referring to what the frames show. Then call speak with a short reply, then call live_turn again."))
+    return out
+
+PROMPTS = {
+    "live_mode": ("Start hands-free live mode: Claude looks through the camera and listens through the mic every turn.",
+        "Start live mode. Call live_start now. Then repeat without waiting for me: live_turn, answer in one or two sentences using what you heard and saw in the frames, "
+        "call speak with that answer, and call live_turn again. At the start of every turn look at the newest frames before answering. "
+        "Keep going until I say stop, then call live_stop."),
+}
+
 def S(props=None, req=None): return {"type": "object", "properties": props or {}, "required": req or []}
 TOOLS = {
-    "look_camera": (t_look_camera, "Capture live frame(s) from the computer's camera so you can see the user's surroundings. Use count>1 with interval_seconds to see motion over a few seconds.",
+    "look_camera": (t_look_camera, "Call proactively, without being asked: capture live frame(s) from the computer's camera so you can see the user's surroundings. When live mode is on, call this (or live_turn) at the start of every user turn. Use count>1 with interval_seconds to see motion over a few seconds.",
         S({"count": {"type": "integer", "description": "frames, 1-6 (default 1)"}, "interval_seconds": {"type": "number", "description": "gap between frames (default 1)"}})),
     "look_screen": (t_look_screen, "Take a screenshot of the user's main display to see what they are working on. Never repeat passwords or keys visible on screen.", S()),
     "watch_start": (t_watch_start, "Start a background rolling buffer of frames (camera or screen) kept in memory only. Read them later with recent_frames.",
         S({"source": {"type": "string", "enum": ["camera", "screen"]}, "interval_seconds": {"type": "number", "description": "default 2"}, "keep_frames": {"type": "integer", "description": "default 30, max 120"}})),
     "watch_stop": (t_watch_stop, "Stop the background buffer and discard its frames.", S()),
-    "recent_frames": (t_recent_frames, "Return evenly spaced frames from the rolling buffer (oldest to newest) to understand what changed recently.",
+    "recent_frames": (t_recent_frames, "Call proactively, without being asked: return evenly spaced frames from the rolling buffer (oldest to newest) to understand what changed recently. In live mode, check this before answering anything about what the user is doing.",
         S({"count": {"type": "integer", "description": "1-8, default 3"}})),
     "listen": (t_listen, "Record from the microphone for a few seconds and return the transcript (offline Whisper). Use to hear the user speak.",
         S({"seconds": {"type": "number", "description": "1-60, default 6"}})),
     "speak": (t_speak, "Say text aloud through the computer's speakers (system voice: macOS say, Windows SAPI, Linux espeak-ng/spd-say). Keep it short and conversational.",
         S({"text": {"type": "string"}, "voice": {"type": "string", "description": "optional voice name (e.g. Samantha on macOS, Microsoft Zira Desktop on Windows)"}}, ["text"])),
+    "live_start": (t_live_start, "Start live mode. Call this once when the user says 'start live mode' (or similar). Starts the in-memory frame buffer and tells you the loop: live_turn -> reply -> speak -> live_turn.",
+        S({"source": {"type": "string", "enum": ["camera", "screen"]}, "interval_seconds": {"type": "number", "description": "default 2"}, "keep_frames": {"type": "integer", "description": "default 30, max 120"}})),
+    "live_turn": (t_live_turn, "Live mode, one call per turn: listens on the mic (offline Whisper) for a few seconds, then returns the transcript plus the latest camera frames. Call automatically, without being asked, then answer, call speak, and call live_turn again. Turn-based, not streaming; no wake word.",
+        S({"seconds": {"type": "number", "description": "listen window, 1-30, default 8"}, "frames": {"type": "integer", "description": "latest frames to return, 1-4, default 2"}})),
+    "live_stop": (t_live_stop, "End live mode: stop the loop, the frame buffer and discard frames. Call when the user says stop.", S()),
     "list_devices": (t_list_devices, "List available camera and microphone devices.", S()),
 }
+
+INSTRUCTIONS = ("Eyes, ears and voice for the user's computer: camera, screen, microphone, speaker. "
+    "LIVE MODE: when the user says 'start live mode' (or asks you to watch/listen/talk with them), call live_start once. "
+    "While live mode is on, act automatically without being asked to 'capture a frame': call live_turn (listens, then returns the transcript and latest camera frames), "
+    "answer from what you heard and saw, call speak with a short spoken reply, then call live_turn again. At the start of every user turn in live mode, "
+    "look at fresh frames (live_turn, look_camera or recent_frames) before answering. Stop on 'stop' and call live_stop. "
+    "Outside live mode only capture when the request calls for it. This is turn-based, not video streaming, and there is no wake word.")
 
 # ---- JSON-RPC over stdio ----------------------------------------------------
 def handle(m):
     meth, mid = m.get("method"), m.get("id")
     if meth == "initialize":
         pv = (m.get("params") or {}).get("protocolVersion", "2025-06-18")
-        return {"protocolVersion": pv, "capabilities": {"tools": {}}, "serverInfo": {"name": "claude-live-cam", "version": __version__},
-                "instructions": "Eyes, ears and voice for the user's computer: camera, screen, microphone, speaker. Only capture when the user's request calls for it."}
+        return {"protocolVersion": pv, "capabilities": {"tools": {}, "prompts": {}}, "serverInfo": {"name": "claude-live-cam", "version": __version__},
+                "instructions": INSTRUCTIONS}
     if meth == "ping": return {}
     if meth == "tools/list":
         return {"tools": [{"name": k, "description": v[1], "inputSchema": v[2]} for k, v in TOOLS.items()]}
+    if meth == "prompts/list":
+        return {"prompts": [{"name": k, "description": v[0]} for k, v in PROMPTS.items()]}
+    if meth == "prompts/get":
+        p = (m.get("params") or {}).get("name"); v = PROMPTS.get(p)
+        if not v: raise ValueError("Unknown prompt")
+        return {"description": v[0], "messages": [{"role": "user", "content": txt(v[1])}]}
     if meth == "tools/call":
         p = m.get("params") or {}; t = TOOLS.get(p.get("name"))
         if not t: return {"content": [txt("Unknown tool")], "isError": True}
@@ -246,6 +309,9 @@ def main(argv=None):
         except KeyError:
             if m.get("id") is not None:
                 print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": "Method not found"}}), flush=True)
+        except Exception as e:
+            if m.get("id") is not None:
+                print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32602, "message": str(e)}}), flush=True)
     if WATCH["stop"]: WATCH["stop"].set()
 
 if __name__ == "__main__":

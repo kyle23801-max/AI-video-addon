@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "claude-live-cam",
   "display_name": "Claude Live Cam",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Eyes, ears and a voice for Claude: look through your camera or screen, listen through the mic, speak through the speakers.",
   "long_description": "Gives Claude tools to capture camera frames and screenshots, transcribe microphone audio with optional offline Whisper, and speak text aloud. The rolling buffer is kept in memory. Background capture continues after watch_start until watch_stop or until the server exits. Requires Python 3.9+ and FFmpeg on PATH for camera and microphone capture.",
   "author": {
@@ -52,6 +52,18 @@
     {
       "name": "speak",
       "description": "Say text aloud through the speakers."
+    },
+    {
+      "name": "live_start",
+      "description": "Start hands-free live mode (frame buffer on, loop instructions for Claude)."
+    },
+    {
+      "name": "live_turn",
+      "description": "Listen on the mic and return the transcript plus the latest camera frames in one call."
+    },
+    {
+      "name": "live_stop",
+      "description": "End live mode and discard buffered frames."
     },
     {
       "name": "list_devices",

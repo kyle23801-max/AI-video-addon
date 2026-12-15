@@ -27,7 +27,24 @@ See [ChatGPT setup](INSTALL.md#chatgpt) for local desktop configuration and host
 | `watch_stop` | None | Stops background capture and clears the rolling buffer. Quit the client to terminate its server process. |
 | `listen` | `seconds` (1–60, default 6) | Records a microphone clip and returns an English transcript using local faster-whisper. The first run may download model weights. |
 | `speak` | `text` (required, up to 2,000 characters used), `voice` (optional) | Starts playback using a system speech engine. |
+| `live_start` | `source`, `interval_seconds`, `keep_frames` (as `watch_start`) | Turns on live mode: starts the frame buffer and returns the loop Claude should follow. |
+| `live_turn` | `seconds` (1–30, default 8), `frames` (1–4, default 2) | One call per turn: listens on the mic, then returns the transcript and the newest buffered frames. |
+| `live_stop` | None | Turns live mode off, stops capture and clears the buffer. |
 | `list_devices` | None | Lists available camera and microphone devices. Start here when checking a new client connection. |
+
+## Live mode (hands-free MCP)
+
+An MCP server cannot push video into a chat, so the client only sees the camera when the model calls a tool. Live mode makes that automatic. Say **"start live mode"** once (or pick the `live_mode` prompt in clients that list MCP prompts). Claude calls `live_start`, then loops without being asked: `live_turn` (listens, then returns what you said plus the latest frames) → Claude replies → `speak` says it aloud → `live_turn` again. Say "stop" and it calls `live_stop`.
+
+The server sends this loop as its instructions, in the `live_start` result and in each `live_turn` result, and the camera tools say "call proactively". Whether a client follows them is up to the client and model.
+
+Limits, plainly:
+
+- It is turn-based, not streaming. Claude sees still frames from the moment of each turn, not continuous video.
+- There is no wake word. `live_turn` records for a fixed window (default 8 seconds) and Claude then answers. Speech outside the window is missed.
+- Each loop costs a tool call or three in your client, and some clients ask permission for each one until you allow the tools.
+- Listening needs `faster-whisper`. Without it `live_turn` still returns frames and says it could not listen.
+- For real-time, interruptible conversation use the standalone app.
 
 ## Privacy
 

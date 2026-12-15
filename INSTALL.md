@@ -60,10 +60,10 @@ To install from GitHub when the source is available, use the same virtual enviro
 
 ### Install a release wheel
 
-Download `claude_live_cam-1.0.0-py3-none-any.whl` from the [release assets](https://github.com/kyle23801-max/AI-video-addon/releases) when available, or build it locally using the instructions below. Create a virtual environment as in the pip section and run its Python executable with the downloaded wheel's path.
+Download `claude_live_cam-1.1.0-py3-none-any.whl` from the [release assets](https://github.com/kyle23801-max/AI-video-addon/releases) when available, or build it locally using the instructions below. Create a virtual environment as in the pip section and run its Python executable with the downloaded wheel's path.
 
 ```sh
-python -m pip install "/path/to/claude_live_cam-1.0.0-py3-none-any.whl"
+python -m pip install "/path/to/claude_live_cam-1.1.0-py3-none-any.whl"
 python -m claude_live_cam --version
 ```
 
@@ -91,7 +91,7 @@ python -m pip install "claude-live-cam[stt] @ git+https://github.com/kyle23801-m
 
 # pip from a local checkout or wheel (use your MCP environment's Python)
 python -m pip install ".[stt]"
-python -m pip install "/path/to/claude_live_cam-1.0.0-py3-none-any.whl[stt]"
+python -m pip install "/path/to/claude_live_cam-1.1.0-py3-none-any.whl[stt]"
 
 # pipx from a local checkout
 pipx run --spec ".[stt]" claude-live-cam-mcp --version
@@ -297,7 +297,7 @@ py -3 -m venv .venv-build
 py -3 packaging/mcpb/build.py
 ```
 
-The build creates `dist/claude_live_cam-1.0.0-py3-none-any.whl` and `dist/claude-live-cam.mcpb`. Use the [wheel install](#install-a-release-wheel) or [Claude Desktop setup](#claude-desktop) to try them. The GitHub Actions packaging job builds the same artifacts and a source distribution once the workflow runs.
+The build creates `dist/claude_live_cam-1.1.0-py3-none-any.whl` and `dist/claude-live-cam.mcpb`. Use the [wheel install](#install-a-release-wheel) or [Claude Desktop setup](#claude-desktop) to try them. The GitHub Actions packaging job builds the same artifacts and a source distribution once the workflow runs.
 
 ## Troubleshooting
 
