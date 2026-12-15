@@ -7,44 +7,56 @@ Talk to Claude while it looks through your camera or at your screen. The standal
 | What you want | Start here |
 | --- | --- |
 | Camera preview, typed or spoken questions, and spoken replies | [Standalone app in Chrome or Edge, plus Electron on macOS](INSTALL.md#standalone-app) |
-| Camera, screen, microphone, and speaker tools inside your AI client | [Connect an MCP client](INSTALL.md#connect-an-mcp-client) |
+| Sight (camera or screen) added to the AI client you already use, no new app | [Connect an MCP client](INSTALL.md#connect-an-mcp-client) |
 | An isolated command or a Python installation | [uvx, pip, or pipx](INSTALL.md#install-with-uvx-or-pip) · [Release wheel](INSTALL.md#install-a-release-wheel) |
 
 The standalone app uses a signed-in Claude Code CLI by default and can use the Anthropic API or a signed-in OpenAI Codex CLI (`--backend codex`) instead. It keeps a rolling frame history in the browser, with a default of 60 seconds, and sends up to three frames per question by default. Open the app, allow camera access, and type a question or say “Hey Claude” followed by your question. Hold Space or the mic button to speak without the wake word. Press Esc or Stop to interrupt a reply.
 
-The MCP server runs on the computer with the camera. Your client launches it over standard input/output (stdio) and calls its tools when asked. MCP voice input records on demand. Use `watch_start` to start background frame capture. The server needs Python 3.9+ and FFmpeg for camera, screen, and microphone capture. Install the optional faster-whisper package for microphone transcription. The MCP server itself needs no Anthropic API key.
+**Which one?** The app is the main live experience: continuous camera preview, wake word, spoken replies, interruption. The MCP server is the lightweight option when you would rather not install an app: it adds sight to a client you already use. It is turn-based (see below) and cannot stream video.
+
+The MCP server runs on the computer with the camera. Your client launches it over standard input/output (stdio). It needs Python 3.9+ and FFmpeg. No API key.
 
 See [Antigravity setup](INSTALL.md#google-antigravity) (Gemini CLI has been replaced by the [Antigravity CLI](INSTALL.md#antigravity-cli-agy)), [Codex CLI](INSTALL.md#codex-cli), [ChatGPT setup](INSTALL.md#chatgpt) for local desktop configuration and hosted web requirements. See [release builds](INSTALL.md#build-release-artifacts) for the wheel and Claude Desktop bundle.
 
-## MCP tool reference
+## Using the MCP: one step
 
-| Tool | Arguments | What it does |
-| --- | --- | --- |
-| `look_camera` | `count` (1–6, default 1), `interval_seconds` (default 1) | Returns live JPEG frames, pausing for `interval_seconds` between captures. |
-| `look_screen` | None | Returns a screenshot. The captured display area depends on the operating system and capture tool. |
-| `watch_start` | `source` (`camera` or `screen`, default `camera`), `interval_seconds` (default 2, minimum 1), `keep_frames` (1–120, default 30) | Starts a rolling buffer for the chosen source. The interval is the wait between capture attempts. |
-| `recent_frames` | `count` (1–8, default 3) | Returns evenly spaced buffered JPEGs, oldest to newest, with their ages. A count of 1 returns the newest frame. |
-| `watch_stop` | None | Stops background capture and clears the rolling buffer. Quit the client to terminate its server process. |
-| `listen` | `seconds` (1–60, default 6) | Records a microphone clip and returns an English transcript using local faster-whisper. The first run may download model weights. |
-| `speak` | `text` (required, up to 2,000 characters used), `voice` (optional) | Starts playback using a system speech engine. |
-| `live_start` | `source`, `interval_seconds`, `keep_frames` (as `watch_start`) | Turns on live mode: starts the frame buffer and returns the loop Claude should follow. |
-| `live_turn` | `seconds` (1–30, default 8), `frames` (1–4, default 2) | One call per turn: listens on the mic, then returns the transcript and the newest buffered frames. |
-| `live_stop` | None | Turns live mode off, stops capture and clears the buffer. |
-| `list_devices` | None | Lists available camera and microphone devices. Start here when checking a new client connection. |
+1. Connect the server ([setup per client](INSTALL.md#connect-an-mcp-client)).
+2. Start live mode with the **`/live`** prompt (clients that list MCP prompts), or just say **"start live mode"**.
+3. Claude asks once: camera or screen? (default camera). The answer is remembered in `~/.claude-live-cam.json` (one word, `camera` or `screen`; set `CLC_CONFIG` to move it). You can say "switch to screen" later.
+4. From then on Claude is told to call `look` at the start of every message you send, without being asked, and answer from the newest frame. Say "stop" and it calls `stop_live`.
 
-## Live mode (hands-free MCP)
+Talk to it with **your client's own voice or dictation** (see below). The server only supplies sight.
 
-An MCP server cannot push video into a chat, so the client only sees the camera when the model calls a tool. Live mode makes that automatic. Say **"start live mode"** once (or pick the `live_mode` prompt in clients that list MCP prompts). Claude calls `live_start`, then loops without being asked: `live_turn` (listens, then returns what you said plus the latest frames) → Claude replies → `speak` says it aloud → `live_turn` again. Say "stop" and it calls `live_stop`.
+### Tools (5 by default)
 
-The server sends this loop as its instructions, in the `live_start` result and in each `live_turn` result, and the camera tools say "call proactively". Whether a client follows them is up to the client and model.
+| Tool | What it does |
+| --- | --- |
+| `start_live` | Turns on live mode (`source` optional: `camera` or `screen`, otherwise remembered, otherwise Claude asks you). Starts an in-memory frame buffer and returns the first frame plus the rules. |
+| `look` | Newest frame now (`count` 1-6 for a few fresh frames about 1s apart). Works without live mode too (`source` optional). |
+| `history` | `count` (1-8) evenly spaced frames from the buffer, oldest to newest, with ages. |
+| `stop_live` | Ends live mode, stops capture, discards frames. |
+| `list_devices` | Lists cameras and mics. Set `CLC_CAMERA` / `CLC_MIC` to pick one. |
 
-Limits, plainly:
+The older tools (`look_camera`, `look_screen`, `watch_start`, `watch_stop`, `recent_frames`, `live_start`, `live_stop`) still work if a client calls them, but are no longer listed. Set `CLC_ADVANCED=1` to list them again.
 
-- It is turn-based, not streaming. Claude sees still frames from the moment of each turn, not continuous video.
-- There is no wake word. `live_turn` records for a fixed window (default 8 seconds) and Claude then answers. Speech outside the window is missed.
-- Each loop costs a tool call or three in your client, and some clients ask permission for each one until you allow the tools.
-- Listening needs `faster-whisper`. Without it `live_turn` still returns frames and says it could not listen.
-- For real-time, interruptible conversation use the standalone app.
+### Voice
+
+Our mic and speaker tools (`listen`, `speak`, `live_turn`) are **off by default**. Set `CLC_VOICE=1` in the server's environment to list them; `listen` also needs `faster-whisper` ([steps](INSTALL.md#enable-mcp-microphone-transcription)). Prefer your client's built-in voice where it works with tools. What the official docs say (checked 2026-12-15, not tested by us):
+
+- **Claude:** Anthropic's [voice mode article](https://support.claude.com/en/articles/11101966-use-voice-mode) says Claude can use connected tools such as Gmail and Google Calendar in voice mode on the mobile apps. That is about remote connectors on the phone. This server is a local program on your computer, so the phone app cannot run it. Whether Claude Desktop's voice or dictation works with local extensions like this one is unverified. Dictation (speech turned into typed text) always works with any tool, because it is just typing.
+- **ChatGPT:** OpenAI's help material, as quoted in its community forum, says voice mode does not currently support apps, and users report MCP tools not working in voice. Use dictation and the text chat instead. We could not open the OpenAI help page directly to confirm.
+- **Gemini Live:** Google's docs say the Live API does not run MCP tools by itself; you need an extra layer such as Google's Agent Development Kit. We found no documented way to attach a local MCP server to the consumer Gemini Live app.
+
+So the dependable combination today is dictation plus text replies. Spoken replies from the client work only where its voice mode supports tools; otherwise use `CLC_VOICE=1` and `speak`, or the standalone app.
+
+### Limits, plainly
+
+- **Turn-based.** The server cannot push video into a chat. Claude only sees a new frame when it calls `look`, once per message you send. It will not notice something happening between your messages.
+- Whether a client follows the "look every turn" instructions is up to the client and model. Some clients ask permission for each tool call until you allow it.
+- No wake word.
+- Each look is a tool call, which costs a little time (a camera capture takes a second or more) and usage.
+- For continuous, interruptible, spoken conversation use the standalone app.
+- Tested: unit tests with mocked capture (Windows, Linux, macOS on CI) and a real screen capture on macOS. Not tested by us: a live conversation in Claude Desktop, ChatGPT, Antigravity or Codex with a real camera. See [docs/LIVE_TEST.md](docs/LIVE_TEST.md).
 
 ## Privacy
 

@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "claude-live-cam",
   "display_name": "Claude Live Cam",
-  "version": "1.1.0",
-  "description": "Eyes, ears and a voice for Claude: look through your camera or screen, listen through the mic, speak through the speakers.",
-  "long_description": "Gives Claude tools to capture camera frames and screenshots, transcribe microphone audio with optional offline Whisper, and speak text aloud. The rolling buffer is kept in memory. Background capture continues after watch_start until watch_stop or until the server exits. Requires Python 3.9+ and FFmpeg on PATH for camera and microphone capture.",
+  "version": "1.2.0",
+  "description": "Give Claude sight: say /live, pick camera or screen, and Claude looks at the newest frame on every message.",
+  "long_description": "Turn-based sight for Claude. Use the /live prompt (or say 'start live mode'): it asks camera or screen, remembers the answer, then Claude looks at a fresh frame on each message. Talk using Claude's own voice or dictation; mic and speaker tools are off unless you set CLC_VOICE=1. It cannot stream video; for continuous live use run the standalone app. Requires Python 3.9+ and FFmpeg on PATH.",
   "author": {
     "name": "Kyle"
   },
@@ -26,44 +26,20 @@
   },
   "tools": [
     {
-      "name": "look_camera",
-      "description": "Capture one or more live frames from the camera."
+      "name": "start_live",
+      "description": "Turn on live mode (asks camera or screen, remembers it)."
     },
     {
-      "name": "look_screen",
-      "description": "Take a screenshot. The captured display area depends on the OS."
+      "name": "look",
+      "description": "Look at the camera or screen now."
     },
     {
-      "name": "watch_start",
-      "description": "Start a rolling in-memory buffer of camera or screen frames."
+      "name": "history",
+      "description": "Evenly spaced recent frames from live mode."
     },
     {
-      "name": "watch_stop",
-      "description": "Stop the buffer and discard its frames."
-    },
-    {
-      "name": "recent_frames",
-      "description": "Return evenly spaced frames from the buffer."
-    },
-    {
-      "name": "listen",
-      "description": "Record from the microphone and return a transcript."
-    },
-    {
-      "name": "speak",
-      "description": "Say text aloud through the speakers."
-    },
-    {
-      "name": "live_start",
-      "description": "Start hands-free live mode (frame buffer on, loop instructions for Claude)."
-    },
-    {
-      "name": "live_turn",
-      "description": "Listen on the mic and return the transcript plus the latest camera frames in one call."
-    },
-    {
-      "name": "live_stop",
-      "description": "End live mode and discard buffered frames."
+      "name": "stop_live",
+      "description": "End live mode and discard frames."
     },
     {
       "name": "list_devices",
@@ -92,5 +68,12 @@
     "type": "git",
     "url": "https://github.com/kyle23801-max/AI-video-addon.git"
   },
-  "support": "https://github.com/kyle23801-max/AI-video-addon/issues"
+  "support": "https://github.com/kyle23801-max/AI-video-addon/issues",
+  "prompts": [
+    {
+      "name": "live",
+      "description": "Start live mode: pick camera or screen; Claude then looks on every message.",
+      "text": "Start live mode."
+    }
+  ]
 }

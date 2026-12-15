@@ -28,6 +28,7 @@ jobs:
           python test/platform_test.py
           python test/selftest_test.py
           python test/codex_backend_test.py
+          python test/oneset_test.py
       - name: MCP stdio handshake
         # look_screen is allowed to return a well-formed isError on runners without a display.
         run: node test/mcp.test.js
@@ -57,7 +58,7 @@ jobs:
           /tmp/v/bin/pip install dist/*.whl
           /tmp/v/bin/claude-live-cam-mcp --version
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | /tmp/v/bin/claude-live-cam-mcp | tee /tmp/out.txt
-          grep -q '"look_camera"' /tmp/out.txt
+          grep -q '"start_live"' /tmp/out.txt
       - name: Build .mcpb
         run: ./build_mcpb.sh
       - uses: actions/upload-artifact@v4

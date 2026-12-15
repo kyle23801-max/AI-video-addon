@@ -17,14 +17,18 @@ class SelfTest(unittest.TestCase):
         with mock.patch.object(selftest, "check_ffmpeg", lambda: "ffmpeg x"), mock.patch.object(server, "jpeg_from_camera", lambda: JPEG), \
              mock.patch.object(server, "jpeg_from_screen", lambda: JPEG), mock.patch.object(selftest, "check_mic", lambda: "ok"), \
              mock.patch.object(selftest, "check_speaker", lambda speak=False: "ok"), mock.patch.object(selftest, "check_stt", lambda: "ok"):
-            code, out = run([])
+            code, out = run(["--voice"])
         self.assertEqual(code, 0); self.assertEqual(out.count("[PASS]"), 6)
+    def test_default_skips_voice_checks(self):
+        with mock.patch.object(selftest, "check_ffmpeg", lambda: "ok"), mock.patch.object(server, "jpeg_from_camera", lambda: JPEG), mock.patch.object(server, "jpeg_from_screen", lambda: JPEG):
+            code, out = run([])
+        self.assertEqual(code, 0); self.assertEqual(out.count("[PASS]"), 3); self.assertIn("[SKIP] voice", out); self.assertNotIn("microphone", out)
     def test_camera_failure_gives_hint_and_exit_1(self):
         def boom(): raise RuntimeError(pio.camera_error("linux", "x"))
         with mock.patch.object(selftest, "check_ffmpeg", lambda: "ok"), mock.patch.object(server, "jpeg_from_camera", boom), \
              mock.patch.object(server, "jpeg_from_screen", lambda: JPEG), mock.patch.object(selftest, "check_mic", lambda: "ok"), \
              mock.patch.object(selftest, "check_speaker", lambda speak=False: "ok"):
-            code, out = run([])
+            code, out = run(["--voice"])
         self.assertEqual(code, 1); self.assertIn("[FAIL] camera", out); self.assertIn("video", out)
     def test_missing_ffmpeg_skips_capture_checks(self):
         def nof(): raise RuntimeError("ffmpeg not found. Install it: x")
@@ -37,7 +41,7 @@ class SelfTest(unittest.TestCase):
     def test_json_and_skip_flags(self):
         with mock.patch.object(selftest, "check_ffmpeg", lambda: "ok"), mock.patch.object(server, "jpeg_from_screen", lambda: JPEG), \
              mock.patch.object(selftest, "check_speaker", lambda speak=False: "ok"), mock.patch.object(selftest, "check_stt", lambda: "ok"):
-            code, out = run(["--json", "--no-camera", "--no-mic"])
+            code, out = run(["--json", "--voice", "--no-camera", "--no-mic"])
         names = [r["check"] for r in json.loads(out)]
         self.assertEqual(code, 0); self.assertNotIn("camera", names); self.assertNotIn("microphone", names)
     def test_speaker_missing_engine(self):

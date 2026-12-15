@@ -12,7 +12,7 @@ Prerequisite: `uvx` works in a terminal (`uvx --version`). If not, install [uv](
    `--from`, `git+https://github.com/kyle23801-max/AI-video-addon.git`, `claude-live-cam-mcp`
 4. Save, then press **Restart**.
 5. In a local session, type `/mcp`. Expected: `claude-live-cam` listed.
-6. Ask: "Call list_devices." Then: "Call look_camera once and describe what you see."
+6. Ask: "Call list_devices." Then use the /live prompt (or say "start live mode"), answer "camera", and ask: "what do you see?" It should call `look` by itself.
 7. Alternative to the form: add this to `~/.codex/config.toml` (shared with the Codex CLI) and restart:
 
 ```toml
@@ -42,14 +42,14 @@ If the server is missing, use the absolute path to `uvx` (`which uvx`, or `where
 }
 ```
 
-3. Reopen **Manage MCP Servers**. Expected: `claude-live-cam` shown with its tools (list_devices, look_camera, listen, speak, live_start and others).
-4. In the agent chat ask: "Call list_devices." Then: "Call look_camera once and describe what you see."
-5. Optional hands-free test: "Start live mode." It will take turns (listen, look, speak). It is not video streaming and has no wake word.
+3. Reopen **Manage MCP Servers**. Expected: `claude-live-cam` shown with its 5 tools (start_live, look, history, stop_live, list_devices).
+4. In the agent chat ask: "Call list_devices." Then use the /live prompt (or say "start live mode"), answer "camera", and ask: "what do you see?" It should call `look` by itself.
+5. Move something in view and ask again WITHOUT saying "look": did it call `look` on its own and notice? Say "stop": did it call `stop_live`? (Voice tools are off by default; use dictation.)
 
 ## What to report back
 
-- Did the server appear and list tools? Did `look_camera` return a real image of your room?
-- Did `speak` play audio? Did `listen` return a transcript? (Transcription needs the optional `faster-whisper` extra; see INSTALL.md.)
+- Did the server appear and list tools? Did `look` return a real image of your room?
+- Did it look on its own each turn, or only when told? (This is the key question for the one-step start.)
 - Any error text or timeout. Open an issue on the repo with it.
 
 ## Not verified

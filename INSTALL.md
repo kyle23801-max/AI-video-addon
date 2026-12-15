@@ -60,10 +60,10 @@ To install from GitHub when the source is available, use the same virtual enviro
 
 ### Install a release wheel
 
-Download `claude_live_cam-1.1.0-py3-none-any.whl` from the [release assets](https://github.com/kyle23801-max/AI-video-addon/releases) when available, or build it locally using the instructions below. Create a virtual environment as in the pip section and run its Python executable with the downloaded wheel's path.
+Download `claude_live_cam-1.2.0-py3-none-any.whl` from the [release assets](https://github.com/kyle23801-max/AI-video-addon/releases) when available, or build it locally using the instructions below. Create a virtual environment as in the pip section and run its Python executable with the downloaded wheel's path.
 
 ```sh
-python -m pip install "/path/to/claude_live_cam-1.1.0-py3-none-any.whl"
+python -m pip install "/path/to/claude_live_cam-1.2.0-py3-none-any.whl"
 python -m claude_live_cam --version
 ```
 
@@ -79,7 +79,7 @@ pipx run --spec . claude-live-cam-mcp --version
 
 ### Enable MCP microphone transcription
 
-For the `listen` tool, choose the instructions for your install method. For a client launched with uvx, use the same `--from` value in its server arguments and omit `--version`.
+Voice is off by default. To use our own `listen`/`speak` tools instead of your client's voice, set `CLC_VOICE=1` in the server's environment, and for `listen` choose the instructions for your install method. For a client launched with uvx, use the same `--from` value in its server arguments and omit `--version`.
 
 ```sh
 # uvx from a local checkout
@@ -91,7 +91,7 @@ python -m pip install "claude-live-cam[stt] @ git+https://github.com/kyle23801-m
 
 # pip from a local checkout or wheel (use your MCP environment's Python)
 python -m pip install ".[stt]"
-python -m pip install "/path/to/claude_live_cam-1.1.0-py3-none-any.whl[stt]"
+python -m pip install "/path/to/claude_live_cam-1.2.0-py3-none-any.whl[stt]"
 
 # pipx from a local checkout
 pipx run --spec ".[stt]" claude-live-cam-mcp --version
@@ -105,7 +105,7 @@ For the Desktop extension, install `faster-whisper` into the Python interpreter 
 
 The examples use `uvx` and the GitHub source URL. The GitHub commands require published source and access to the repository. With an existing local checkout, replace the Git URL after `--from` with its **absolute path**, such as `/home/alex/AI-video-addon` or `C:/Users/Alex/AI-video-addon`. For a [pip install](#pip), replace `command` with the absolute path to the virtual environment's Python executable and set `args` to `["-m", "claude_live_cam"]`. To run the checkout without installing a package, use your Python executable as `command` and the absolute path to `mcp_server.py` as the only argument. Use an absolute path to `uvx` if a desktop client cannot find it. On Windows, use forward slashes in JSON or escape each backslash as `\\`.
 
-Merge the new server entry into an existing settings file so other servers and settings are preserved. Run the client locally on the computer with the camera. Cursor and VS Code are code editors (IDEs) with built-in AI chat that can load MCP servers; you do not need to write code to use them with Claude Live Cam. The configurations link to the relevant client documentation. Live tool calls in these named clients remain unverified. Once connected, ask it to call `list_devices`, then ask it to call `look_camera` once on a scene you're comfortable sharing.
+Merge the new server entry into an existing settings file so other servers and settings are preserved. Run the client locally on the computer with the camera. Cursor and VS Code are code editors (IDEs) with built-in AI chat that can load MCP servers; you do not need to write code to use them with Claude Live Cam. The configurations link to the relevant client documentation. Live tool calls in these named clients remain unverified. Once connected, ask it to call `list_devices`, then use the `/live` prompt (or say "start live mode") and answer camera or screen. Try it on a scene you're comfortable sharing.
 
 ### Claude Desktop
 
@@ -180,7 +180,7 @@ agy mcp list
 
 Or put the same JSON entry shown under Antigravity above into `~/.gemini/config/mcp_config.json` (all projects) or `<workspace>/.agents/mcp_config.json`. If you already had MCP servers in Gemini CLI's `settings.json`, `agy plugin import gemini` migrates them. Inside `agy`, `/mcp` manages servers.
 
-Images: Google's docs describe attaching images in the `agy` terminal UI by pasting (Ctrl+V). They do not document image input for the non-interactive `-p` mode. Whether `agy` can view the images this server returns from `look_camera` is therefore unverified, and the standalone app has no Antigravity backend for that reason. `agy` is not installed on the development machine, so none of this was run. [Antigravity MCP docs](https://antigravity.google/docs/mcp) · [migration guide](https://antigravity.google/docs/cli/gcli-migration)
+Images: Google's docs describe attaching images in the `agy` terminal UI by pasting (Ctrl+V). They do not document image input for the non-interactive `-p` mode. Whether `agy` can view the images this server returns from `look` is therefore unverified, and the standalone app has no Antigravity backend for that reason. `agy` is not installed on the development machine, so none of this was run. [Antigravity MCP docs](https://antigravity.google/docs/mcp) · [migration guide](https://antigravity.google/docs/cli/gcli-migration)
 
 ### Gemini CLI (legacy)
 
@@ -336,7 +336,7 @@ py -3 -m venv .venv-build
 py -3 packaging/mcpb/build.py
 ```
 
-The build creates `dist/claude_live_cam-1.1.0-py3-none-any.whl` and `dist/claude-live-cam.mcpb`. Use the [wheel install](#install-a-release-wheel) or [Claude Desktop setup](#claude-desktop) to try them. The GitHub Actions packaging job builds the same artifacts and a source distribution once the workflow runs.
+The build creates `dist/claude_live_cam-1.2.0-py3-none-any.whl` and `dist/claude-live-cam.mcpb`. Use the [wheel install](#install-a-release-wheel) or [Claude Desktop setup](#claude-desktop) to try them. The GitHub Actions packaging job builds the same artifacts and a source distribution once the workflow runs.
 
 ## Troubleshooting
 

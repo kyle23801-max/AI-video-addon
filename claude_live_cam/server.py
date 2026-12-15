@@ -1,13 +1,13 @@
 """Claude Live Cam as an MCP server (stdio). Stdlib only; macOS, Windows and Linux (see platform_io.py). Needs ffmpeg on PATH.
-Gives an MCP client eyes, ears and a voice:
-  look_camera, look_screen, watch_start / watch_stop / recent_frames, listen, speak, list_devices,
-and hands-free live mode: live_start / live_turn / live_stop plus a live_mode prompt.
+Default tools (sight only): start_live, look, history, stop_live, list_devices, plus a `live` prompt (/live).
+Optional voice tools (listen, speak, live_turn) are listed only when CLC_VOICE=1; use the client's own voice/dictation instead.
+Set CLC_ADVANCED=1 to also list the older individual tools (look_camera, look_screen, watch_*, recent_frames, live_start...).
 Frames are held in memory only (rolling window) and never written to disk after use.
 """
 import sys, os, json, subprocess, tempfile, base64, threading, time, shutil, collections
 from . import platform_io as pio
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 FFMPEG = shutil.which("ffmpeg") or "/usr/local/bin/ffmpeg"
 MAXW = int(os.environ.get("CLC_MAX_WIDTH", "1280"))
@@ -19,7 +19,23 @@ LOCK = threading.Lock()
 BUF = collections.deque(maxlen=60)             # (ts, source, jpeg bytes)
 WATCH = {"thread": None, "stop": None, "source": None, "interval": None}
 WHISPER = {"model": None}
-LIVE = {"on": False}
+LIVE = {"on": False, "source": "camera"}
+VOICE = os.environ.get("CLC_VOICE", "") == "1"
+ADVANCED = os.environ.get("CLC_ADVANCED", "") == "1"
+CONFIG = os.environ.get("CLC_CONFIG") or os.path.join(os.path.expanduser("~"), ".claude-live-cam.json")
+
+def load_source():
+    """Remembered camera/screen choice (only that one word is stored), or None."""
+    try:
+        with open(CONFIG) as f: v = json.load(f).get("source")
+        return v if v in ("camera", "screen") else None
+    except Exception:
+        return None
+
+def save_source(v):
+    try:
+        with open(CONFIG, "w") as f: json.dump({"source": v}, f)
+    except Exception as e: log("could not save choice:", e)
 
 def log(*a): print(*a, file=sys.stderr, flush=True)
 
@@ -73,8 +89,10 @@ def jpeg_from_screen():
         _run([FFMPEG, "-y", "-loglevel", "error", "-i", raw, "-vf", f"scale='min({SCREEN_W},iw)':-2", "-q:v", "3", out])
         return open(out, "rb").read()
 
+GRAB_LOCK = threading.Lock()   # one capture at a time: two ffmpeg processes cannot share a camera
 def grab(source):
-    return jpeg_from_screen() if source == "screen" else jpeg_from_camera()
+    with GRAB_LOCK:
+        return jpeg_from_screen() if source == "screen" else jpeg_from_camera()
 
 def img(b): return {"type": "image", "data": base64.b64encode(b).decode(), "mimeType": "image/jpeg"}
 def txt(s): return {"type": "text", "text": s}
@@ -190,19 +208,57 @@ def t_list_devices(a):
     return [txt(note + "\n".join(lines))]
 
 
-LIVE_RULES = ("Live mode is ON. Loop: call live_turn (it listens, then returns what the user said plus the latest camera frames), "
-              "answer from what you saw and heard, call speak with a short spoken reply, then call live_turn again. "
-              "Do this automatically; never wait for the user to say 'capture a frame'. Stop looping when the user says stop, "
-              "then call live_stop. If live_turn heard nothing, call it again quietly without speaking.")
+def _rules(source):
+    base = (f"Live mode is ON ({source}). On EVERY user message from now on, call `look` first, before you answer, "
+            "without being asked and without announcing it, then answer using what the newest frame shows. "
+            "Use `history` when the question is about what changed or happened a moment ago. ")
+    if VOICE:
+        return base + ("Voice tools are enabled: you may also loop live_turn (listen + frames) -> reply -> speak -> live_turn. ")
+    return base + ("The user talks to you with their client's own voice or dictation; this server only supplies sight. "
+                   "It is turn-based: you only see a new frame when you call `look`. Say `stop` or call stop_live to end.")
+
+def t_start_live(a):
+    src = a.get("source")
+    if src not in ("camera", "screen"):
+        saved = load_source()
+        if saved is None:
+            return [txt("Ask the user ONE question: 'Should I look through your camera or your screen?' (default: camera). "
+                        "Then call start_live again with source set to their answer. It is remembered for next time.")]
+        src = saved
+    save_source(src); LIVE["source"] = src
+    r = t_watch_start({"source": src, "interval_seconds": a.get("interval_seconds", 2), "keep_frames": a.get("keep_frames", 30)})
+    LIVE["on"] = True
+    first = []
+    try: first = [txt(f"First {src} frame, just captured:"), img(grab(src))]
+    except Exception as e: first = [txt(f"Live mode is on but the first capture failed: {e}")]
+    return [txt(f"Live mode ON using the {src}. Say 'switch to screen' (or camera) to change it.")] + first + [txt(_rules(src))]
+
+def t_look(a):
+    n = max(1, min(int(a.get("count", 1)), 6)); src = LIVE["source"] if LIVE["on"] else (a.get("source") or load_source() or "camera")
+    with LOCK: items = [i for i in BUF if i[1] == src]
+    now = time.time(); out = []
+    if n == 1:
+        if items and now - items[-1][0] < 5: ts, _, b = items[-1]
+        else: ts, b = now, grab(src)
+        out += [txt(f"Newest {src} frame ({now - ts:.0f}s old)"), img(b)]
+    else:
+        for i in range(n):
+            if i: time.sleep(1)
+            out += [txt(f"{src} frame {i+1}/{n}"), img(grab(src))]
+    if LIVE["on"]: out.append(txt("Live mode is on: call `look` again at the start of the next user turn."))
+    return out
+
+def t_history(a):
+    return t_recent_frames(a)
 
 def t_live_start(a):
     source = a.get("source", "camera")
     r = t_watch_start({"source": source, "interval_seconds": a.get("interval_seconds", 2), "keep_frames": a.get("keep_frames", 30)})
-    LIVE["on"] = True
-    return r[:1] + [txt(LIVE_RULES)]
+    LIVE["on"] = True; LIVE["source"] = source
+    return r[:1] + [txt(_rules(source) + (" Loop: live_turn -> answer -> speak -> live_turn. Stop when the user says stop." if VOICE else ""))]
 
 def t_live_stop(a):
-    LIVE["on"] = False
+    LIVE["on"] = False; LIVE["source"] = load_source() or "camera"
     return [txt("Live mode OFF. " + t_watch_stop({})[0]["text"] + " Camera and mic are no longer being used.")]
 
 def t_live_turn(a):
@@ -225,15 +281,17 @@ def t_live_turn(a):
                    "Now reply to what was said, referring to what the frames show. Then call speak with a short reply, then call live_turn again."))
     return out
 
+LIVE_PROMPT = ("Start live mode. If I did not say camera or screen below, ask me once which I want (default: camera), then call start_live with my answer; "
+    "if a choice is already remembered, just call start_live with no source. From then on, at the start of EVERY message I send, call `look` first "
+    "(without being asked) and answer from the newest frame. I will talk to you with my own voice/dictation. Keep going until I say stop, then call stop_live.")
 PROMPTS = {
-    "live_mode": ("Start hands-free live mode: Claude looks through the camera and listens through the mic every turn.",
-        "Start live mode. Call live_start now. Then repeat without waiting for me: live_turn, answer in one or two sentences using what you heard and saw in the frames, "
-        "call speak with that answer, and call live_turn again. At the start of every turn look at the newest frames before answering. "
-        "Keep going until I say stop, then call live_stop."),
+    "live": ("Start live mode: asks camera or screen, then Claude looks at the newest frame on every message.", LIVE_PROMPT,
+             [{"name": "source", "description": "camera or screen (optional; remembered)", "required": False}]),
+    "live_mode": ("Same as /live (kept for older setups).", LIVE_PROMPT, []),
 }
 
 def S(props=None, req=None): return {"type": "object", "properties": props or {}, "required": req or []}
-TOOLS = {
+LEGACY = {
     "look_camera": (t_look_camera, "Call proactively, without being asked: capture live frame(s) from the computer's camera so you can see the user's surroundings. When live mode is on, call this (or live_turn) at the start of every user turn. Use count>1 with interval_seconds to see motion over a few seconds.",
         S({"count": {"type": "integer", "description": "frames, 1-6 (default 1)"}, "interval_seconds": {"type": "number", "description": "gap between frames (default 1)"}})),
     "look_screen": (t_look_screen, "Take a screenshot of the user's main display to see what they are working on. Never repeat passwords or keys visible on screen.", S()),
@@ -253,13 +311,29 @@ TOOLS = {
     "live_stop": (t_live_stop, "End live mode: stop the loop, the frame buffer and discard frames. Call when the user says stop.", S()),
     "list_devices": (t_list_devices, "List available camera and microphone devices.", S()),
 }
+CORE = {
+    "start_live": (t_start_live, "Turn on live mode (call when the user says 'start live mode' or uses /live). If the user has not said camera or screen and none is remembered, it tells you to ask. After this, call `look` at the start of every user turn.",
+        S({"source": {"type": "string", "enum": ["camera", "screen"], "description": "omit to use the remembered choice"}, "interval_seconds": {"type": "number", "description": "background capture gap, default 2"}, "keep_frames": {"type": "integer", "description": "default 30, max 120"}})),
+    "look": (t_look, "Look at the user's camera or screen right now (whichever live mode uses). Call it proactively at the start of every user turn while live mode is on; never wait to be asked.",
+        S({"count": {"type": "integer", "description": "1-6 fresh frames about 1s apart; default 1"}, "source": {"type": "string", "enum": ["camera", "screen"], "description": "only when live mode is off"}})),
+    "history": (t_history, "Evenly spaced frames from the last minute or so of live mode (oldest to newest), to see what changed.",
+        S({"count": {"type": "integer", "description": "1-8, default 3"}})),
+    "stop_live": (t_live_stop, "End live mode: stop capturing and discard all frames. Call when the user says stop.", S()),
+    "list_devices": LEGACY["list_devices"],
+}
+VOICE_TOOLS = {k: LEGACY[k] for k in ("listen", "speak", "live_turn")}
+SIGHT_ADV = {k: LEGACY[k] for k in LEGACY if k not in VOICE_TOOLS and k not in CORE}
+def listed():
+    d = dict(CORE)
+    if ADVANCED: d.update(SIGHT_ADV)
+    if VOICE: d.update(VOICE_TOOLS)
+    return d
+TOOLS = {**LEGACY, **CORE}   # everything stays callable; only listed() is advertised
 
-INSTRUCTIONS = ("Eyes, ears and voice for the user's computer: camera, screen, microphone, speaker. "
-    "LIVE MODE: when the user says 'start live mode' (or asks you to watch/listen/talk with them), call live_start once. "
-    "While live mode is on, act automatically without being asked to 'capture a frame': call live_turn (listens, then returns the transcript and latest camera frames), "
-    "answer from what you heard and saw, call speak with a short spoken reply, then call live_turn again. At the start of every user turn in live mode, "
-    "look at fresh frames (live_turn, look_camera or recent_frames) before answering. Stop on 'stop' and call live_stop. "
-    "Outside live mode only capture when the request calls for it. This is turn-based, not video streaming, and there is no wake word.")
+INSTRUCTIONS = ("Sight for the user's computer: camera and screen. LIVE MODE: when the user says 'start live mode' or uses /live, call start_live "
+    "(it asks camera vs screen if unknown). While live mode is on, call `look` first on EVERY user message, without being asked or announcing it, "
+    "and answer from the newest frame; use `history` for what changed. Stop on 'stop' with stop_live. "
+    "The user talks via their client's own voice or dictation. Turn-based: the server cannot push video, you only see what `look` returns. No wake word.")
 
 # ---- JSON-RPC over stdio ----------------------------------------------------
 def handle(m):
@@ -270,13 +344,15 @@ def handle(m):
                 "instructions": INSTRUCTIONS}
     if meth == "ping": return {}
     if meth == "tools/list":
-        return {"tools": [{"name": k, "description": v[1], "inputSchema": v[2]} for k, v in TOOLS.items()]}
+        return {"tools": [{"name": k, "description": v[1], "inputSchema": v[2]} for k, v in listed().items()]}
     if meth == "prompts/list":
-        return {"prompts": [{"name": k, "description": v[0]} for k, v in PROMPTS.items()]}
+        return {"prompts": [{"name": k, "description": v[0], "arguments": v[2]} for k, v in PROMPTS.items()]}
     if meth == "prompts/get":
         p = (m.get("params") or {}).get("name"); v = PROMPTS.get(p)
         if not v: raise ValueError("Unknown prompt")
-        return {"description": v[0], "messages": [{"role": "user", "content": txt(v[1])}]}
+        arg = ((m.get("params") or {}).get("arguments") or {}).get("source")
+        text = v[1] + (f"\n\nMy choice: {arg}. Call start_live with source={arg}." if arg in ("camera", "screen") else "")
+        return {"description": v[0], "messages": [{"role": "user", "content": txt(text)}]}
     if meth == "tools/call":
         p = m.get("params") or {}; t = TOOLS.get(p.get("name"))
         if not t: return {"content": [txt("Unknown tool")], "isError": True}
@@ -295,7 +371,7 @@ def main(argv=None):
     if "-h" in argv or "--help" in argv:
         print("claude-live-cam: MCP server (stdio) giving an AI camera, screen, mic and voice.\n"
               "  (no args)     run the MCP server on stdin/stdout\n"
-              "  --selftest    check ffmpeg, camera, screen, mic, speaker on this machine (add --speak to hear a test phrase, --json for machine output)\n"
+              "  --selftest    check ffmpeg, camera, screen, mic, speaker on this machine (voice checks are off unless you add --voice; --speak plays a test phrase; --json for machine output)\n"
               "  --version"); return
     for line in sys.stdin:
         line = line.strip()

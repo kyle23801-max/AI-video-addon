@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claude-live-cam"
-version = "1.1.0"
-description = "MCP server giving Claude, Gemini, Codex and other MCP clients eyes (camera, screen), ears (mic) and a voice (speaker)."
+version = "1.2.0"
+description = "MCP server that gives Claude, Gemini, Codex and other MCP clients sight (camera, screen); optional mic and voice tools."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"

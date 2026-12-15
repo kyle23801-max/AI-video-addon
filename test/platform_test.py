@@ -127,13 +127,13 @@ class LiveMode(unittest.TestCase):
         server.BUF.clear(); server.LIVE["on"] = False
     def test_tools_listed_and_descriptions(self):
         tools = {t["name"]: t["description"] for t in server.handle({"method": "tools/list", "id": 1})["tools"]}
-        for n in ("live_start", "live_turn", "live_stop"): self.assertIn(n, tools)
-        self.assertIn("proactively", tools["look_camera"]); self.assertIn("proactively", tools["recent_frames"])
+        for n in ("start_live", "look", "stop_live"): self.assertIn(n, tools)
+        self.assertIn("proactively", tools["look"]); self.assertNotIn("live_turn", tools)  # voice tools are opt-in
     def test_instructions_and_prompts(self):
         r = server.handle({"method": "initialize", "id": 1, "params": {}})
-        self.assertIn("live_turn", r["instructions"]); self.assertIn("without being asked", r["instructions"]); self.assertIn("prompts", r["capabilities"])
-        self.assertEqual(server.handle({"method": "prompts/list", "id": 2})["prompts"][0]["name"], "live_mode")
-        self.assertIn("live_start", server.handle({"method": "prompts/get", "id": 3, "params": {"name": "live_mode"}})["messages"][0]["content"]["text"])
+        self.assertIn("start_live", r["instructions"]); self.assertIn("without being asked", r["instructions"]); self.assertIn("prompts", r["capabilities"])
+        self.assertEqual(server.handle({"method": "prompts/list", "id": 2})["prompts"][0]["name"], "live")
+        self.assertIn("start_live", server.handle({"method": "prompts/get", "id": 3, "params": {"name": "live"}})["messages"][0]["content"]["text"])
     def test_live_turn_uses_buffer(self):
         server.BUF.extend([(1.0, "camera", b"a"), (2.0, "camera", b"b"), (3.0, "camera", b"c")])
         with mock.patch.object(server, "t_listen", lambda a: [{"type": "text", "text": "Heard: what is this"}]):
@@ -147,7 +147,7 @@ class LiveMode(unittest.TestCase):
         self.assertIn("Could not listen", out[0]["text"]); self.assertEqual([c["type"] for c in out].count("image"), 1)
     def test_start_stop(self):
         with mock.patch.object(server, "jpeg_from_camera", lambda: b"x"):
-            r = server.t_live_start({"interval_seconds": 60}); self.assertTrue(server.LIVE["on"]); self.assertIn("live_turn", r[-1]["text"])
+            r = server.t_live_start({"interval_seconds": 60}); self.assertTrue(server.LIVE["on"]); self.assertIn("EVERY user message", r[-1]["text"])
             server.t_live_stop({})
         self.assertFalse(server.LIVE["on"]); self.assertIsNone(server.WATCH["stop"])
 

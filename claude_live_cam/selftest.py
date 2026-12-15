@@ -1,6 +1,7 @@
 """`claude-live-cam --selftest`: checks that this machine can capture camera, screen and mic and can speak.
 Prints PASS / FAIL / SKIP per check with a fix hint for the current OS. Exit code 1 if any check FAILs.
-Options: --speak (actually say a short phrase), --json (machine-readable output), --no-camera / --no-mic (skip those)."""
+Mic, speaker and speech-to-text are optional (voice is off by default; use the client's own voice) and only checked with --voice or --speak.
+Options: --voice (also check mic, speaker, speech-to-text), --speak (implies --voice, says a phrase), --json, --no-camera / --no-mic."""
 import os, sys, json, time, shutil, tempfile
 from . import server as S, platform_io as pio
 
@@ -45,6 +46,7 @@ def check_stt():
 def run(argv=None):
     argv = argv or []
     results = []
+    voice = "--voice" in argv or "--speak" in argv
     def go(name, fn, required=True, hint=None):
         try:
             detail = fn(); results.append((name, "PASS", detail))
@@ -60,12 +62,15 @@ def run(argv=None):
     if ok_ffmpeg:
         if "--no-camera" not in argv: go("camera", check_camera)
         go("screen", check_screen)
-        if "--no-mic" not in argv: go("microphone", check_mic)
+        if voice and "--no-mic" not in argv: go("microphone", check_mic)
     else:
-        for n in ("camera", "screen", "microphone"): results.append((n, "SKIP", "needs ffmpeg first"))
-    go("speaker", lambda: check_speaker("--speak" in argv))
-    go("speech-to-text", check_stt, required=False,
-       hint="Optional. Only the `listen` tool needs it: pip install faster-whisper (or uvx --with faster-whisper claude-live-cam)")
+        for n in ("camera", "screen"): results.append((n, "SKIP", "needs ffmpeg first"))
+    if voice:
+        go("speaker", lambda: check_speaker("--speak" in argv))
+        go("speech-to-text", check_stt, required=False,
+           hint="Optional. Only the `listen` tool needs it: pip install faster-whisper (or uvx --with faster-whisper claude-live-cam)")
+    else:
+        results.append(("voice (mic/speaker)", "SKIP", "off by default: use your client's built-in voice. Add --voice to check these."))
     if "--json" in argv:
         print(json.dumps([{"check": n, "status": s, "detail": d} for n, s, d in results], indent=2))
     else:
