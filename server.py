@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Claude Live Cam server. Zero dependencies (stdlib only).
 Serves the web UI and relays chat requests (text + camera frames) to the Anthropic API, streaming back.
-Backends: "cli" (default, uses the Claude Code CLI already logged in on this computer) or "api" (ANTHROPIC_API_KEY).
-Usage: python3 server.py [--backend cli|api] [--port 8765] [--mock]
+Backends: "cli" (default, uses the Claude Code CLI already logged in on this computer), "api" (ANTHROPIC_API_KEY)
+or "codex" (the OpenAI Codex CLI, logged in on this computer; frames are attached with `codex exec --image`).
+Usage: python3 server.py [--backend cli|api|codex] [--port 8765] [--mock]
 """
 import json, os, sys, urllib.request, urllib.error, argparse, subprocess, tempfile, shutil, base64
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -44,6 +45,8 @@ MOCK = False
 BACKEND = "cli"
 CLAUDE = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
 CLI_MODEL = os.environ.get("CLAUDE_MODEL")  # unset = CLI default
+CODEX = shutil.which("codex") or os.path.expanduser("~/.local/bin/codex")
+CODEX_MODEL = os.environ.get("CODEX_MODEL")  # unset = Codex default
 
 def sweep_stale():
     """Remove leftover frame folders from a crashed/killed earlier run (anything clc-* in the temp dir older than 10 min)."""
@@ -90,6 +93,38 @@ def run_cli(emit, history, frames, text, extra):
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
+def build_codex_cmd(d, paths, out):
+    """Command line for one read-only, throwaway Codex turn. Prompt goes on stdin; images are attached with --image."""
+    cmd = [CODEX, "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never", "-C", d, "-o", out]
+    if CODEX_MODEL: cmd += ["--model", CODEX_MODEL]
+    if paths: cmd += ["--image", ",".join(paths)]
+    return cmd
+
+def run_codex(emit, history, frames, text, extra):
+    """Same job as run_cli, through `codex exec`. Codex returns the whole reply at once (no token streaming here)."""
+    d = tempfile.mkdtemp(prefix="clc-")
+    try:
+        paths, lines = [], []
+        for i, fr in enumerate(frames):
+            p = os.path.join(d, f"frame{i+1:02d}.jpg")
+            open(p, "wb").write(base64.b64decode(fr["data"]))
+            paths.append(p); lines.append(f"Image {i+1}: {fr['label']}")
+        convo = "\n".join(f"{'User' if m['role']=='user' else 'You'}: {m['text']}" for m in history if m.get("text"))
+        prompt = (SYSTEM + (" " + extra if extra else "") + " Do not run commands or edit files; just answer.\n\n" +
+                  (f"Conversation so far:\n{convo}\n\n" if convo else "") +
+                  ("The attached images, oldest first (the last is 'now'):\n" + "\n".join(lines) + "\n\n" if lines else "No images available.\n\n") +
+                  "User says: " + (text or "(nothing; briefly say what you see.)"))
+        out = os.path.join(d, "reply.txt")
+        pr = subprocess.run(build_codex_cmd(d, paths, out), input=prompt, capture_output=True, text=True, timeout=180, cwd=d)
+        reply = open(out).read().strip() if os.path.exists(out) else ""
+        if pr.returncode != 0 and not reply: return emit({"error": "codex failed: " + (pr.stderr or pr.stdout or "")[-300:]})
+        if not reply: return emit({"error": "codex returned nothing: " + (pr.stderr or "")[-300:]})
+        emit({"t": reply}); emit({"done": True})
+    except subprocess.TimeoutExpired:
+        emit({"error": "codex timed out after 180 s"})
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _send(self, code, body, ctype="application/json"):
@@ -99,7 +134,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p == "/api/status":
-            return self._send(200, json.dumps({"key": MOCK or (os.path.exists(CLAUDE) if BACKEND == "cli" else bool(os.environ.get("ANTHROPIC_API_KEY"))), "model": (CLI_MODEL or "default") if BACKEND == "cli" else MODEL, "mock": MOCK, "backend": BACKEND, "stt": STT["state"]}))
+            return self._send(200, json.dumps({"key": MOCK or (os.path.exists(CLAUDE) if BACKEND == "cli" else os.path.exists(CODEX) if BACKEND == "codex" else bool(os.environ.get("ANTHROPIC_API_KEY"))), "model": (CLI_MODEL or "default") if BACKEND == "cli" else (CODEX_MODEL or "default") if BACKEND == "codex" else MODEL, "mock": MOCK, "backend": BACKEND, "stt": STT["state"]}))
         if p == "/": p = "/index.html"
         f = os.path.normpath(os.path.join(HERE, "static", p.lstrip("/")))
         if not f.startswith(os.path.join(HERE, "static")) or not os.path.isfile(f):
@@ -136,6 +171,7 @@ class H(BaseHTTPRequestHandler):
                     emit({"t": w + " "})
                 return emit({"done": True})
             if BACKEND == "cli": return run_cli(emit, history, frames, text, extra)
+            if BACKEND == "codex": return run_codex(emit, history, frames, text, extra)
             key = os.environ.get("ANTHROPIC_API_KEY")
             if not key: return emit({"error": "ANTHROPIC_API_KEY is not set on the server."})
             msgs = [{"role": m["role"], "content": m["text"]} for m in history if m.get("text")]
@@ -181,7 +217,7 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--backend", choices=["cli", "api"], default=os.environ.get("CLC_BACKEND", "cli"))
+    ap.add_argument("--backend", choices=["cli", "api", "codex"], default=os.environ.get("CLC_BACKEND", "cli"))
     ap.add_argument("--mock", action="store_true", help="no API calls; for UI testing")
     a = ap.parse_args(); MOCK = a.mock; BACKEND = a.backend
     if BACKEND == "api" and not MOCK and not os.environ.get("ANTHROPIC_API_KEY"):

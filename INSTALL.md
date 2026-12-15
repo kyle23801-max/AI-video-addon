@@ -101,7 +101,7 @@ For the Desktop extension, install `faster-whisper` into the Python interpreter 
 
 ## Connect an MCP client
 
-[Claude Desktop](#claude-desktop) · [Claude Code](#claude-code) · [Antigravity](#google-antigravity) · [Gemini CLI](#gemini-cli) · [Codex CLI](#codex-cli) · [ChatGPT](#chatgpt) · [Cursor](#cursor) · [VS Code](#vs-code)
+[Claude Desktop](#claude-desktop) · [Claude Code](#claude-code) · [Antigravity](#google-antigravity) · [Antigravity CLI (agy)](#antigravity-cli-agy) · [Gemini CLI (legacy)](#gemini-cli-legacy) · [Codex CLI](#codex-cli) · [ChatGPT](#chatgpt) · [Cursor](#cursor) · [VS Code](#vs-code)
 
 The examples use `uvx` and the GitHub source URL. The GitHub commands require published source and access to the repository. With an existing local checkout, replace the Git URL after `--from` with its **absolute path**, such as `/home/alex/AI-video-addon` or `C:/Users/Alex/AI-video-addon`. For a [pip install](#pip), replace `command` with the absolute path to the virtual environment's Python executable and set `args` to `["-m", "claude_live_cam"]`. To run the checkout without installing a package, use your Python executable as `command` and the absolute path to `mcp_server.py` as the only argument. Use an absolute path to `uvx` if a desktop client cannot find it. On Windows, use forward slashes in JSON or escape each backslash as `\\`.
 
@@ -151,7 +151,7 @@ In a Claude Code session, run `/mcp` to check status. For a source checkout, put
 
 ### Google Antigravity
 
-Antigravity is Google's agent-first IDE (a code editor with built-in AI). Its MCP config is separate from Gemini CLI's `settings.json`. In the IDE, click **...** at the top of the agent side panel, choose **MCP Servers → Manage MCP Servers → View raw config**, and add this entry. The file is `~/.gemini/config/mcp_config.json` globally, or `<workspace>/.agents/mcp_config.json` for one workspace.
+Antigravity is Google's agent-first IDE (a code editor with built-in AI). It is the IDE; the terminal tool is the Antigravity CLI below. Its MCP config is separate from the old Gemini CLI `settings.json`. In the IDE, click **...** at the top of the agent side panel, choose **MCP Servers → Manage MCP Servers → View raw config**, and add this entry. The file is `~/.gemini/config/mcp_config.json` globally, or `<workspace>/.agents/mcp_config.json` for one workspace.
 
 ```json
 {
@@ -167,13 +167,24 @@ Antigravity is Google's agent-first IDE (a code editor with built-in AI). Its MC
 
 The first launch downloads the package, so a long first start is normal. The CLI form is `agy mcp add claude-live-cam -- uvx --from git+https://github.com/kyle23801-max/AI-video-addon.git claude-live-cam-mcp`. Merge the entry into the existing file instead of replacing it. A live Antigravity session with this project is unverified. [Antigravity MCP docs](https://antigravity.google/docs/mcp)
 
-The consumer Gemini app (web or phone) cannot start a local program on your computer, and no local MCP setup for it was found in Google's docs. Use Antigravity or Gemini CLI for Gemini.
+The consumer Gemini app (web or phone) cannot start a local program on your computer, and no local MCP setup for it was found in Google's docs. Use Antigravity or the Antigravity CLI for Gemini.
 
-### Gemini CLI
+### Antigravity CLI (agy)
 
-Gemini CLI is a separate Google command-line tool, not Antigravity.
+Google replaced Gemini CLI with the Antigravity CLI, command `agy`. Google's announcement (19 May 2026) says Gemini CLI stopped serving Google AI Pro, Ultra and free "Code Assist for individuals" users on 18 June 2026. Install `agy` per [Google's install page](https://antigravity.google/docs/install?tab=cli) (`curl -fsSL https://antigravity.google/cli/install.sh | bash` on macOS/Linux, `irm https://antigravity.google/cli/install.ps1 | iex` in Windows PowerShell), then `agy login`. [Announcement](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
 
-Add this to `~/.gemini/settings.json` for your user or `.gemini/settings.json` for one workspace.
+```sh
+agy mcp add claude-live-cam -- uvx --from git+https://github.com/kyle23801-max/AI-video-addon.git claude-live-cam-mcp
+agy mcp list
+```
+
+Or put the same JSON entry shown under Antigravity above into `~/.gemini/config/mcp_config.json` (all projects) or `<workspace>/.agents/mcp_config.json`. If you already had MCP servers in Gemini CLI's `settings.json`, `agy plugin import gemini` migrates them. Inside `agy`, `/mcp` manages servers.
+
+Images: Google's docs describe attaching images in the `agy` terminal UI by pasting (Ctrl+V). They do not document image input for the non-interactive `-p` mode. Whether `agy` can view the images this server returns from `look_camera` is therefore unverified, and the standalone app has no Antigravity backend for that reason. `agy` is not installed on the development machine, so none of this was run. [Antigravity MCP docs](https://antigravity.google/docs/mcp) · [migration guide](https://antigravity.google/docs/cli/gcli-migration)
+
+### Gemini CLI (legacy)
+
+Gemini CLI is being retired. Per Google, it still works only for users on a paid Gemini or Gemini Enterprise Agent Platform API key, or on a Gemini Code Assist Standard or Enterprise license. Everyone else should use the [Antigravity CLI](#antigravity-cli-agy). If you are in the first group, add this to `~/.gemini/settings.json` (user) or `.gemini/settings.json` (workspace). This entry format was not re-checked against current Gemini CLI documentation and has not been run.
 
 ```json
 {
@@ -186,9 +197,11 @@ Add this to `~/.gemini/settings.json` for your user or `.gemini/settings.json` f
 }
 ```
 
-Check with `gemini mcp list` or `/mcp` in a Gemini CLI session. [Gemini CLI MCP docs](https://geminicli.com/docs/tools/mcp-server/)
+Check with `gemini mcp list` or `/mcp`. [Gemini CLI MCP docs](https://geminicli.com/docs/tools/mcp-server/)
 
 ### Codex CLI
+
+The Codex CLI is also a backend for the standalone app, see [Use Codex in the app](#use-codex-in-the-standalone-app). Its documented `--image` flag also works with `codex exec`.
 
 Add this to `~/.codex/config.toml` or to `.codex/config.toml` in a trusted project.
 
@@ -201,6 +214,10 @@ tool_timeout_sec = 120
 ```
 
 Check with `codex mcp list` or `/mcp` in a Codex session. [OpenAI MCP docs](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+
+#### Use Codex in the standalone app
+
+With the Codex CLI installed and signed in (`codex login`), run `python3 server.py --backend codex` (or set `CLC_BACKEND=codex`; `CODEX_MODEL` picks a model). Each question attaches the selected frames with `codex exec --image` in a read-only, throwaway session. Replies appear all at once instead of streaming, and take several seconds. Tested: a real Codex 0.175 call returned the correct colour for one and for two attached test images, and mocked unit tests cover the command and errors. Not tested: a live camera conversation through this backend, or Windows/Linux.
 
 ### ChatGPT
 

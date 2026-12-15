@@ -318,7 +318,7 @@ let clearT; $('clear').onclick = e => { const b = e.target; if (b.dataset.armed)
 
 // ---------- start ----------
 fetch('/api/status').then(r => r.json()).then(s => {
-  if (!s.key) say(s.backend === 'cli' ? 'The Claude CLI was not found on this computer, so replies will not work. Install Claude Code and sign in.' : 'No ANTHROPIC_API_KEY set on the server. Set it and restart.', 'err');
+  if (!s.key) say(s.backend === 'cli' ? 'The Claude CLI was not found on this computer, so replies will not work. Install Claude Code and sign in.' : s.backend === 'codex' ? 'The Codex CLI was not found on this computer, so replies will not work. Install Codex and sign in.' : 'No ANTHROPIC_API_KEY set on the server. Set it and restart.', 'err');
 });
 if (!SR) say('Voice input needs Chrome. You can still type.', 'err');
 render(); initCam(); syncRecog();

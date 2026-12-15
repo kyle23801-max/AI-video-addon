@@ -27,6 +27,7 @@ jobs:
         run: |
           python test/platform_test.py
           python test/selftest_test.py
+          python test/codex_backend_test.py
       - name: MCP stdio handshake
         # look_screen is allowed to return a well-formed isError on runners without a display.
         run: node test/mcp.test.js

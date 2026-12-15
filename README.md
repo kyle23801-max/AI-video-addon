@@ -10,11 +10,11 @@ Talk to Claude while it looks through your camera or at your screen. The standal
 | Camera, screen, microphone, and speaker tools inside your AI client | [Connect an MCP client](INSTALL.md#connect-an-mcp-client) |
 | An isolated command or a Python installation | [uvx, pip, or pipx](INSTALL.md#install-with-uvx-or-pip) · [Release wheel](INSTALL.md#install-a-release-wheel) |
 
-The standalone app uses a signed-in Claude Code CLI by default and can use the Anthropic API instead. It keeps a rolling frame history in the browser, with a default of 60 seconds, and sends up to three frames per question by default. Open the app, allow camera access, and type a question or say “Hey Claude” followed by your question. Hold Space or the mic button to speak without the wake word. Press Esc or Stop to interrupt a reply.
+The standalone app uses a signed-in Claude Code CLI by default and can use the Anthropic API or a signed-in OpenAI Codex CLI (`--backend codex`) instead. It keeps a rolling frame history in the browser, with a default of 60 seconds, and sends up to three frames per question by default. Open the app, allow camera access, and type a question or say “Hey Claude” followed by your question. Hold Space or the mic button to speak without the wake word. Press Esc or Stop to interrupt a reply.
 
 The MCP server runs on the computer with the camera. Your client launches it over standard input/output (stdio) and calls its tools when asked. MCP voice input records on demand. Use `watch_start` to start background frame capture. The server needs Python 3.9+ and FFmpeg for camera, screen, and microphone capture. Install the optional faster-whisper package for microphone transcription. The MCP server itself needs no Anthropic API key.
 
-See [Antigravity setup](INSTALL.md#google-antigravity), [ChatGPT setup](INSTALL.md#chatgpt) for local desktop configuration and hosted web requirements. See [release builds](INSTALL.md#build-release-artifacts) for the wheel and Claude Desktop bundle.
+See [Antigravity setup](INSTALL.md#google-antigravity) (Gemini CLI has been replaced by the [Antigravity CLI](INSTALL.md#antigravity-cli-agy)), [Codex CLI](INSTALL.md#codex-cli), [ChatGPT setup](INSTALL.md#chatgpt) for local desktop configuration and hosted web requirements. See [release builds](INSTALL.md#build-release-artifacts) for the wheel and Claude Desktop bundle.
 
 ## MCP tool reference
 
