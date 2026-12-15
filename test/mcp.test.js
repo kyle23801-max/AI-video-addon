@@ -17,7 +17,7 @@ const rpc=(method,params)=>new Promise((res,rej)=>{const i=++id;const t=setTimeo
  r=await rpc('ping',{}); assert.deepStrictEqual(r.result,{}); out.ping='ok';
  r=await rpc('tools/list',{}); const tools=r.result.tools;
  const names=tools.map(t=>t.name).sort();
- assert.deepStrictEqual(names,['list_devices','listen','look_camera','look_screen','recent_frames','speak','watch_start','watch_stop']);
+ assert.deepStrictEqual(names,['list_devices','listen','live_start','live_stop','live_turn','look_camera','look_screen','recent_frames','speak','watch_start','watch_stop']);
  for(const t of tools){assert.ok(t.description&&t.description.length>10,t.name);assert.strictEqual(t.inputSchema.type,'object');assert.ok(Array.isArray(t.inputSchema.required))}
  assert.deepStrictEqual(tools.find(t=>t.name==='speak').inputSchema.required,['text']);
  out.tools_list=names.length+' tools';
@@ -26,7 +26,7 @@ const rpc=(method,params)=>new Promise((res,rej)=>{const i=++id;const t=setTimeo
  r=await rpc('tools/call',{name:'speak',arguments:{text:'  '}}); assert.strictEqual(r.result.isError,true); assert.match(r.result.content[0].text,/empty/); out.speak_empty='isError ok';
  r=await rpc('tools/call',{name:'recent_frames',arguments:{}}); assert.ok(!r.result.isError); assert.match(r.result.content[0].text,/No frames buffered/); out.recent_frames_empty='ok';
  r=await rpc('tools/call',{name:'watch_stop',arguments:{}}); assert.match(r.result.content[0].text,/Nothing was being watched/); out.watch_stop_idle='ok';
- r=await rpc('tools/call',{name:'look_screen',arguments:{}});
+ r=await rpc('prompts/list',{}); assert.equal(r.result.prompts[0].name,'live_mode'); out.prompts='ok'; r=await rpc('tools/call',{name:'look_screen',arguments:{}});
  const c=r.result.content;
  if(r.result.isError){ assert.strictEqual(c[0].type,'text'); assert.match(c[0].text,/Screen capture failed|Error/); out.look_screen='DENIED (well-formed error): '+c[0].text.slice(0,120); }
  else{ assert.strictEqual(c.length,2); assert.strictEqual(c[0].type,'text'); assert.strictEqual(c[1].type,'image'); assert.strictEqual(c[1].mimeType,'image/jpeg');
