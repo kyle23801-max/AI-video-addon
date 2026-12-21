@@ -23,48 +23,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Platform and selftest unit tests (mocked hardware)
-        run: |
-          python test/platform_test.py
-          python test/selftest_test.py
-          python test/codex_backend_test.py
-          python test/oneset_test.py
-      - name: MCP stdio handshake
-        # look_screen is allowed to return a well-formed isError on runners without a display.
-        run: node test/mcp.test.js
-        env:
-          PYTHON: python
-      - name: Selftest runs and exits cleanly (hardware checks may FAIL on a runner, that is expected)
+      - name: Codex backend unit tests (fake codex, no network)
+        run: python test/codex_backend_test.py
+      - name: Wake-word tests
+        run: node test/wake.test.js
+      - name: Server starts in mock mode
         shell: bash
         run: |
-          python mcp_server.py --version
-          python mcp_server.py --selftest --no-camera --no-mic --json || echo "selftest exit code $? (no display/audio on hosted runners is normal)"
-
-  package:
-    name: build wheel and .mcpb
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Build wheel
-        run: |
-          python -m pip install build
-          python -m build
-      - name: Install the wheel in a clean venv and run it
-        run: |
-          python -m venv /tmp/v
-          /tmp/v/bin/pip install dist/*.whl
-          /tmp/v/bin/claude-live-cam-mcp --version
-          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | /tmp/v/bin/claude-live-cam-mcp | tee /tmp/out.txt
-          grep -q '"start_live"' /tmp/out.txt
-      - name: Build .mcpb
-        run: ./build_mcpb.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-artifacts
-          path: |
-            dist/*.whl
-            dist/*.tar.gz
-            dist/claude-live-cam.mcpb
+          python server.py --mock --port 8799 &
+          pid=$!
+          for i in $(seq 1 20); do curl -fs http://localhost:8799/ >/dev/null && break; sleep 1; done
+          curl -fs http://localhost:8799/ | grep -qi "<html"
+          kill $pid
